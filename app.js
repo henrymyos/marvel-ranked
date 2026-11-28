@@ -112,7 +112,24 @@ function applyPack(saved) {
 // which legacy seasons belong in the pool.
 const GUESS_KEY = "marvelRankedGuesses.v2";
 let guesses = {};
-try { guesses = JSON.parse(localStorage.getItem(GUESS_KEY)) || {}; } catch {}
+// Guesses come back from the sheet web app (any client can write them) and
+// title guesses render as HTML, so keep only the shapes the site writes:
+// a 0-10 integer per title, string lists for roster orders, and the legacy
+// store (title -> 0-10 or null).
+const okRating = (v) => Number.isInteger(v) && v >= 0 && v <= 10;
+function cleanGuesses(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw)) {
+    if (k === LEGACY_STORE) {
+      if (v && typeof v === "object" && !Array.isArray(v))
+        out[k] = Object.fromEntries(Object.entries(v).filter(([, r]) => r === null || okRating(r)));
+    } else if (Array.isArray(v)) out[k] = v.filter((t) => typeof t === "string");
+    else if (okRating(v)) out[k] = v;
+  }
+  return out;
+}
+try { guesses = cleanGuesses(JSON.parse(localStorage.getItem(GUESS_KEY))); } catch {}
 legacyPromoted = guesses[LEGACY_STORE] ?? {};
 
 (function loadEdits() {
@@ -1987,7 +2004,7 @@ if (syncOn) {
         if (Object.keys(live.guesses).length === 0 && Object.keys(guesses).length > 0) {
           pushGuesses();
         } else {
-          guesses = live.guesses;
+          guesses = cleanGuesses(live.guesses);
           legacyPromoted = guesses[LEGACY_STORE] ?? {};
           localStorage.setItem(GUESS_KEY, JSON.stringify(guesses));
         }
