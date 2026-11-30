@@ -1,9 +1,9 @@
-// Release dates for the Upcoming tab, kept by hand (fetch-sheet.mjs never
-// touches this file). Release info only: rankings stay in the sheet.
+// Release dates for the Upcoming tab, kept by hand. Release info only:
+// nothing here is ranked.
 // date: "YYYY-MM-DD" exact, "YYYY-MM" or "YYYY" for an announced window,
 // null for TBA. Only official dates; a reported-but-unconfirmed month counts
-// as TBA within its year. Titles in UPCOMING (from the sheet) use the sheet's
-// exact spelling so both lists match. Checked 2026-11-24.
+// as TBA within its year. Titles in UPCOMING (data.js) use the same exact
+// spelling so both lists match. Checked 2026-11-24.
 const RELEASES = [
   // Disney/Marvel date; first trailer (Jul 2026) kept it. Variety, Digital Trends, Jul 2026.
   { title: "Avengers: Doomsday", type: "movie", date: "2026-12-18" },
@@ -27,7 +27,7 @@ const RELEASES = [
   { title: "X-Men '97 Season 3", type: "show", date: null },
   { title: "Shang Chi 2", type: "movie", date: null },
   { title: "Nova", type: "movie", date: null },
-  // On the sheet's coming-up list; no Marvel release date announced.
+  // On the Coming up list; no Marvel release date announced.
   { title: "Deadpool 4", type: "movie", date: null },
   { title: "Spider Man 5", type: "movie", date: null },
 ];
@@ -37,11 +37,11 @@ const RELEASES_CHECKED = "2026-11-24";
 // Sort key: a window sorts after every exact date inside it, TBA sorts last.
 const releaseKey = (d) => (d == null ? "9999" : d.length === 10 ? d : `${d}-99`);
 
-// RELEASES plus any sheet UPCOMING title not listed here (as TBA), minus
+// RELEASES plus any UPCOMING title not listed here (as TBA), minus
 // anything whose date or window has passed, soonest first. today: "YYYY-MM-DD".
-function upcomingReleases(sheetTitles, today, isShow) {
+function upcomingReleases(titles, today, isShow) {
   const known = new Set(RELEASES.map((r) => r.title));
-  const extra = sheetTitles.filter((t) => !known.has(t))
+  const extra = titles.filter((t) => !known.has(t))
     .map((t) => ({ title: t, type: isShow(t) ? "show" : "movie", date: null }));
   return [...RELEASES, ...extra]
     .filter((r) => releaseKey(r.date) >= today)

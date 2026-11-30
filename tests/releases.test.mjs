@@ -21,7 +21,7 @@ test("every release has a unique title, a type and a valid date or null", () => 
   }
 });
 
-test("every sheet UPCOMING title has a releases.js entry (add one, null = TBA)", () => {
+test("every UPCOMING title (data.js) has a releases.js entry (add one, null = TBA)", () => {
   const known = new Set(RELEASES.map((r) => r.title));
   assert.deepEqual(plain(UPCOMING.filter((t) => !known.has(t))), []);
 });

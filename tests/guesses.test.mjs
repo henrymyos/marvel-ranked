@@ -1,4 +1,4 @@
-// cleanGuesses guards the guesses that come back from the sheet web app:
+// cleanGuesses guards the guesses loaded from storage or data.js:
 // title guesses render as HTML, so anything but the site's own shapes drops.
 import test from "node:test";
 import assert from "node:assert/strict";

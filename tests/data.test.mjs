@@ -1,5 +1,5 @@
-// Checks data.js after scripts/fetch-sheet.mjs rewrites it: that script only
-// warns about mismatches, so these fail loudly before a bad sync ships.
+// Checks the hand-kept data.js (titles, Henry's HENRY pack) and the fetched
+// cover, IMDb, RT and character files.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -9,7 +9,7 @@ const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 // JSON round-trip: arrays from another vm realm fail strict deepEqual.
 const d = JSON.parse(vm.runInNewContext(
   ["data.js", "imdb.js", "rt.js", "covers.js"].map(read).join("\n") +
-    ";JSON.stringify({ MOVIES, SHOWS, MOVIE_RANK_ORDER, SHOW_RANK_ORDER, UNWATCHED_SHOWS, UPCOMING, LEGACY_SHOWS, IMDB, RT, COVERS })",
+    ";JSON.stringify({ HENRY, MOVIES, SHOWS, MOVIE_RANK_ORDER, SHOW_RANK_ORDER, UNWATCHED_SHOWS, UPCOMING, LEGACY_SHOWS, IMDB, RT, COVERS })",
 ));
 const titles = (xs) => xs.map((e) => e.title);
 const dupes = (xs) => xs.filter((x, i) => xs.indexOf(x) !== i);
@@ -36,6 +36,18 @@ test("rated titles have a 0-10 rating, phase, year and a unique release slot", (
   const slots = [...rated, ...d.UNWATCHED_SHOWS].map((e) => e.release);
   assert.ok(slots.every(Number.isInteger), "every release slot is a row number");
   assert.deepEqual(dupes(slots), []);
+});
+
+// app.js applyPack drops a whole list if any title is unknown, a rating is
+// not a 0-10 integer or a title repeats: Henry would land on an empty board.
+test("HENRY is a pack the site accepts", () => {
+  const showTitles = new Set([...titles(d.SHOWS), ...titles(d.UNWATCHED_SHOWS), ...titles(d.LEGACY_SHOWS)]);
+  const okR = (e) => Number.isInteger(e.r) && e.r >= 0 && e.r <= 10;
+  assert.ok(d.HENRY.movies.length && d.HENRY.shows.length);
+  for (const e of d.HENRY.movies) assert.ok(titles(d.MOVIES).includes(e.t) && okR(e), `movie ${e.t}`);
+  for (const e of d.HENRY.shows) assert.ok(showTitles.has(e.t) && okR(e), `show ${e.t}`);
+  assert.deepEqual(dupes(d.HENRY.movies.map((e) => e.t)), []);
+  assert.deepEqual(dupes([...d.HENRY.shows.map((e) => e.t), ...d.HENRY.unwatched.filter((t) => showTitles.has(t))]), []);
 });
 
 test("every movie has IMDb and Rotten Tomatoes numbers", () => {

@@ -22,9 +22,9 @@ const fmt = (n) => (Math.round(n * 100) / 100).toFixed(2).replace(/0$/, "").repl
 
 // Everything starts unranked: the ranked lists begin empty and every title
 // sits in an "unranked" pool in release order, waiting to be dragged in.
-// The ratings baked into data.js are metadata for the sheet scripts, never
-// applied here — an account's pack (Henry's is the sheet itself) is the
-// only thing that fills the ranked lists.
+// The ratings in MOVIES/SHOWS are metadata, never applied here: a saved
+// pack (this browser's, or Henry's HENRY pack in data.js) is the only thing
+// that fills the ranked lists.
 const MOVIE_META = new Map(MOVIES.map(({ rating, ...m }, i) => [m.title, { ...m, type: "movie", release: m.release ?? i + 1 }]));
 const SHOW_META = new Map(SHOWS.map(({ rating, ...s }, i) => [s.title, { ...s, type: "show", release: s.release ?? i + 1 }]));
 const UNWATCHED_META = new Map(UNWATCHED_SHOWS.map((u) => [u.title, { ...u, type: "show", release: u.release ?? null }]));
@@ -47,7 +47,7 @@ let unrankedMovies = byRelease([...MOVIE_META.values()]);
 const shows = [];
 let unwatchedShows = byRelease([...SHOW_META.values(), ...UNWATCHED_META.values()]);
 
-// Edits live in this browser (a cache of the account copy while signed in).
+// Edits live in this browser only (there is no server copy).
 // The ".v2" keys date from the accounts era: v1 caches were written back
 // when the site was single-user, so a device that visited before accounts
 // existed would otherwise show those rankings to a signed-out visitor.
@@ -56,11 +56,10 @@ store.removeItem("marvelRankedEdits");
 store.removeItem("marvelRankedGuesses");
 
 // Promoted legacy seasons ride in the guesses store: title -> rating, or
-// null while the season is still in the pool. The sheet keeps the legacy
-// block below its last rated row, and only that row's position tells it
-// what counts as unwatched — so it can't say which legacy seasons were
-// added by hand, and a pooled one has nothing to come back from. The
-// guesses store is saved and restored whole, so it carries that instead.
+// null while the season is still in the pool. A pack's unwatched list
+// can't say which legacy seasons were added by hand (packs from the old
+// sheet sync listed them by row position), so the guesses store, saved and
+// restored whole, carries that instead.
 const LEGACY_STORE = "__legacy";
 let legacyPromoted = {};
 
@@ -72,7 +71,7 @@ const promotedShow = (title) => {
 };
 
 // Apply a rankings pack ({movies, shows, unwatched} in best-to-worst order)
-// from localStorage or the sheet web app. Ranked entries may be any unique
+// from localStorage or HENRY in data.js. Ranked entries may be any unique
 // subset of the known titles; everything left over returns to the unranked
 // pools. Unknown titles reject that list wholesale (a stale pack from
 // before a rename must not half-apply). Returns whether anything applied.
@@ -94,15 +93,13 @@ function applyPack(saved) {
   // The saved unwatched list carries movie titles too (the web app keeps one
   // clear-these-ratings list); only real show titles count here.
   if (Array.isArray(saved.shows)) {
-    // A rating the sheet couldn't store comes back empty; fill it from the
-    // legacy store before judging the list, or one promoted season would
-    // reject every show ranking with it.
+    // Packs from the old sheet sync may carry a promoted season without its
+    // rating; fill it from the legacy store before judging the list, or one
+    // promoted season would reject every show ranking with it.
     const packedShows = saved.shows.map((e) =>
       e.r == null && Number.isInteger(legacyPromoted[e.t]) ? { ...e, r: legacyPromoted[e.t] } : e);
-    // The sheet's unwatched list is every unrated row above the last rated
-    // one, and the legacy block sits at the bottom of the sheet — so ranking
-    // a legacy season drags every legacy row above it in as "unwatched". The
-    // legacy store, not the sheet, says which seasons were actually added.
+    // The old sheet sync listed legacy rows as "unwatched" by position, so
+    // the legacy store, not the pack, says which seasons were actually added.
     const packedUn = (Array.isArray(saved.unwatched) ? saved.unwatched : [])
       .filter((t) => ALL_SHOW_TITLES.has(t) && (!LEGACY_META.has(t) || t in legacyPromoted));
     const union = [...packedShows.map((e) => e.t), ...packedUn];
@@ -111,8 +108,7 @@ function applyPack(saved) {
       shows.length = 0;
       packedShows.forEach((e, i) => shows.push({ ...promotedShow(e.t), rating: e.r, rank: i + 1 }));
       const seen = new Set(union);
-      // Same reason: a legacy season sitting in the pool has no sheet row to
-      // come back from, so the store is what remembers it.
+      // Same reason: a legacy season sitting in the pool is only in the store.
       const pooledLegacy = Object.keys(legacyPromoted)
         .filter((t) => legacyPromoted[t] == null && LEGACY_META.has(t) && !seen.has(t));
       unwatchedShows = [...pooledLegacy, ...packedUn,
@@ -129,8 +125,8 @@ function applyPack(saved) {
 // which legacy seasons belong in the pool.
 const GUESS_KEY = "marvelRankedGuesses.v2";
 let guesses = {};
-// Guesses come back from the sheet web app (any client can write them) and
-// title guesses render as HTML, so keep only the shapes the site writes:
+// Guesses come from localStorage (or an old sheet-sync cache) and title
+// guesses render as HTML, so keep only the shapes the site writes:
 // a 0-10 integer per title, string lists for roster orders, and the legacy
 // store (title -> 0-10 or null).
 const okRating = (v) => Number.isInteger(v) && v >= 0 && v <= 10;
@@ -153,42 +149,24 @@ legacyPromoted = guesses[LEGACY_STORE] ?? {};
   try { applyPack(JSON.parse(store.getItem(EDITS_KEY))); } catch {}
 })();
 
-// Accounts are just a username — no password, it's not that serious. The
-// signed-in name is kept in this browser; sync only runs while signed in,
-// and each username gets its own server-side copy (the owner account
-// "Henry" IS the sheet). Signed out, edits stay in this browser only.
+// Accounts are just a username kept in this browser — no password and no
+// server: every browser keeps its own board. Signing in as "Henry" on a
+// browser with nothing saved yet starts from Henry's rankings, which ship
+// in data.js (HENRY); edits after that stay in this browser.
 const USER_KEY = "marvelRankedUser";
 let account = null;
 try { account = store.getItem(USER_KEY) || null; } catch {}
 const VALID_USER = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,23}$/;
 if (account && !VALID_USER.test(account)) account = null;
+store.removeItem("marvelRankedOwnerSecret"); // left over from the sheet sync's owner box
 
-const syncOn = typeof SYNC !== "undefined" && SYNC.url && !!account;
-
-// The owner account writes the real sheet, so its saves carry the owner
-// secret the web app checks server-side (Script Property "ownerSecret").
-// The site never ships it: the owner types it once per browser. Readers
-// signed in as "Henry" without it can look but not save.
-const SECRET_KEY = "marvelRankedOwnerSecret";
-const isOwner = !!account && account.trim().toLowerCase() === "henry";
-let ownerSecret = isOwner ? store.getItem(SECRET_KEY) || null : null;
-let refused = null; // the saves the web app refused for a missing/wrong secret
-
-// Every sync write goes through here. A refused owner save is kept and
-// re-sent once the right secret is typed, so the edit is not lost.
-function postSync(body) {
-  const send = { token: SYNC.token, user: account, ...body };
-  if (isOwner && ownerSecret) send.secret = ownerSecret;
-  return fetch(SYNC.url, { method: "POST", body: JSON.stringify(send) })
-    .then((r) => r.json())
-    .then((res) => {
-      if (res?.error !== "owner secret") return;
-      refused = { ...refused, ...body };
-      ownerSecret = null;
-      store.removeItem(SECRET_KEY);
-      renderAccount();
-    })
-    .catch(() => {});
+if (account?.trim().toLowerCase() === "henry" && store.getItem(EDITS_KEY) === null) {
+  // Guesses first: they carry the legacy store, which applyPack reads.
+  if (store.getItem(GUESS_KEY) === null) {
+    guesses = cleanGuesses(HENRY.guesses);
+    legacyPromoted = guesses[LEGACY_STORE] ?? {};
+  }
+  applyPack(HENRY);
 }
 
 // A shared link should land on a board with something on it. A first-time
@@ -255,19 +233,6 @@ function clearDemo() {
   views[currentView]();
 }
 
-// Apps Script answers through a redirect that sometimes serves an error page
-// instead of the JSON, so reads retry and writes are verified by re-reading.
-function fetchLive(retries = 3) {
-  return fetch(`${SYNC.url}?token=${encodeURIComponent(SYNC.token)}&user=${encodeURIComponent(account)}`)
-    .then((r) => r.text())
-    .then((t) => JSON.parse(t))
-    .catch((err) => retries > 0
-      ? new Promise((res) => setTimeout(res, 2500)).then(() => fetchLive(retries - 1))
-      : Promise.reject(err));
-}
-
-let saveSeq = 0;
-
 function saveEdits() {
   endDemo();
   const pack = (xs) => [...xs].sort((a, b) => a.rank - b.rank).map((i) => ({ t: i.title, r: i.rating }));
@@ -280,65 +245,21 @@ function saveEdits() {
   // The store lives in the guesses, so this save has to leave their local
   // copy in step — otherwise a promoted season's rating is only in the pack.
   store.setItem(GUESS_KEY, JSON.stringify(guesses));
-  // The sheet keeps a per-phase movie rating list and average (D/E/F rows);
-  // recompute them here so the web app can keep those cells in step.
-  const phases = [1, 2, 3, 4, 5, 6].map((p) => {
-    const xs = movies.filter((m) => m.phase === p)
-      .sort((a, b) => (a.release ?? Infinity) - (b.release ?? Infinity))
-      .map((m) => m.rating);
-    return xs.length ? { label: `Phase ${p}`, list: xs.join(", "), avg: fmt(avg(xs)) } : null;
-  }).filter(Boolean);
-  // Franchise rows (same D/E/F block) update the same way, from the members
-  // the site derives by title.
-  const franchises = FRANCHISES.map((f) => {
-    const ratings = franchiseRatings(f.name);
-    return ratings.length ? { label: f.name, list: ratings.join(", "), avg: fmt(avg(ratings)) } : null;
-  }).filter(Boolean);
-  // Guesses ride along on every save; the web app parks them in its own
-  // key-value store (they have no sensible home in the sheet's cells).
-  // The unwatched list carries unranked movies too: for the owner's sheet
-  // it's "clear these ratings", and applyPack rebuilds both pools from it.
-  const body = { movies: pack(movies), shows: pack(shows), unwatched: [...unwatchedShows, ...unrankedMovies], phases, franchises, guesses };
   store.setItem(EDITS_KEY, JSON.stringify({
-    movies: body.movies, shows: body.shows, unwatched: body.unwatched,
+    movies: pack(movies), shows: pack(shows), unwatched: [...unwatchedShows, ...unrankedMovies],
   }));
-  if (!syncOn) return;
-  const seq = ++saveSeq;
-  // The POST's own response is unreliable; what matters is what a fresh read
-  // of the sheet says. Skip verification if a newer save started meanwhile.
-  postSync(body)
-    .then(() => new Promise((r) => setTimeout(r, 2000)))
-    .then(() => fetchLive())
-    .then((live) => {
-      if (seq !== saveSeq) return;
-      // Legacy seasons are left out of the comparison: the sheet's unwatched
-      // list is derived from row positions, so it can disagree with the
-      // legacy store about them without the save having failed.
-      const compare = (p) => JSON.stringify({
-        movies: p.movies,
-        shows: (p.shows || []).filter((e) => !LEGACY_META.has(e.t)),
-        unwatched: (p.unwatched || []).filter((t) => !LEGACY_META.has(t)),
-      });
-      const stored = compare(live), sent = compare(body);
-      if (stored !== sent)
-        console.warn("sheet sync: the sheet does not match the last save — edit may not have stuck");
-    })
-    .catch((err) => console.warn("sheet sync: could not verify save —", err));
 }
 
-// Guesses sync on their own so a guess never drags a rankings pack along
-// with it — important when data.js is behind the sheet and the in-memory
-// rankings are stale. (The web app ignores absent fields.)
+// Guesses save on their own so a guess never writes a rankings pack (that
+// would flag the browser as edited).
 function pushGuesses() {
   store.setItem(GUESS_KEY, JSON.stringify(guesses));
-  if (!syncOn) return;
-  postSync({ guesses });
 }
 
 // One-level undo: every change snapshots the state it replaced and offers
 // an Undo button for 5 seconds. Undoing restores the snapshot (rankings,
 // pools, and guesses — which carry the roster orders too) and saves it
-// like any other edit, so a synced account undoes on the server as well.
+// like any other edit.
 let undoState = null;
 let undoTimer = null;
 
@@ -750,7 +671,9 @@ function showcaseCell(item) {
 // all counted from the loaded lists, never made up.
 function showcaseSide() {
   const tile = (n, label) => `<div class="sc-stat"><span class="sc-num">${n}</span><span class="sc-label">${label}</span></div>`;
-  const next = UPCOMING.slice(0, 4);
+  const soon = new Set(UPCOMING);
+  const next = upcomingReleases(UPCOMING, new Date().toLocaleDateString("en-CA"), isUpcomingShow)
+    .filter((r) => soon.has(r.title)).slice(0, 4).map((r) => r.title);
   return `<aside class="showcase-side" aria-label="By the numbers">
     <div class="sc-card">
       <p class="sc-head">By the numbers</p>
@@ -838,8 +761,7 @@ function renderRankings() {
             ${comingUpPanel(upShows, "shows")}
           </div>
         </div>
-        ${edited && !syncOn ? `<p class="fineprint">Rankings edited in this browser only — sign in (top of the page)
-          to keep them on an account and get them on other devices.
+        ${edited ? `<p class="fineprint">Rankings are saved in this browser only.
           <a href="#" id="reset-edits">Start over with everything unranked</a>.</p>` : ""}
       </div>
     </div>`;
@@ -1422,7 +1344,7 @@ function phaseAverages(items, unit) {
 }
 
 // Franchise members are derived from titles so their averages track live
-// rating edits. The sheet's rating lists are only a fallback for franchises
+// rating edits. FRANCHISES' rating lists in data.js are only a fallback for franchises
 // whose titles we fail to match.
 const FRANCHISE_EXTRAS = {
   "Hulk": ["The Incredible Hulk"],
@@ -2022,52 +1944,6 @@ document.querySelector("nav.tabs").addEventListener("click", (e) => {
   views[currentView]();
 });
 
-// With an account signed in, the server copy is the source of truth: pull
-// the live rankings on load (the localStorage copy already shown is just a
-// cache).
-if (syncOn) {
-  fetchLive()
-    .then((live) => {
-      if (!live.ok) throw new Error(live.error);
-      if (live.user === undefined)
-        console.warn("sheet sync: the web app predates accounts — paste the new scripts/sheet-webapp.gs into Apps Script and redeploy, or every username reads the owner's sheet");
-      // A brand-new account starts from whatever this browser currently
-      // shows (offline edits if any, else the built-in baseline): seed the
-      // server copy with it, guesses included.
-      if (live.fresh) { saveEdits(); return; }
-      // Server guesses win — EXCEPT when the server store is empty and this
-      // device still has some: that's a device with un-migrated (or otherwise
-      // unsaved) guesses, and they must seed the server, never be wiped by it.
-      // They are settled before the pack is applied: they carry the ratings
-      // of any promoted legacy season, which the pack needs to validate.
-      const haveGuesses = live.guesses && typeof live.guesses === "object";
-      if (haveGuesses) {
-        if (Object.keys(live.guesses).length === 0 && Object.keys(guesses).length > 0) {
-          pushGuesses();
-        } else {
-          guesses = cleanGuesses(live.guesses);
-          legacyPromoted = guesses[LEGACY_STORE] ?? {};
-          store.setItem(GUESS_KEY, JSON.stringify(guesses));
-        }
-      }
-      const packApplied = applyPack(live);
-      if (packApplied) {
-        // Cache what was applied rather than what arrived: a promoted legacy
-        // season comes back from the sheet without its rating, and a cache
-        // holding that would fail to load on the next visit.
-        const cache = (xs) => [...xs].sort((a, b) => a.rank - b.rank).map((i) => ({ t: i.title, r: i.rating }));
-        store.setItem(EDITS_KEY, JSON.stringify({
-          movies: cache(movies), shows: cache(shows), unwatched: [...unwatchedShows, ...unrankedMovies],
-        }));
-      }
-      if (packApplied || haveGuesses) {
-        views[currentView]();
-        updateBalanceAlert();
-      }
-    })
-    .catch((err) => console.warn("sheet sync: load failed —", err));
-}
-
 // One shared tooltip for every [data-tip] mark. pointerover covers both
 // mouse hover and touch taps (a tap fires pointerover before pointerdown);
 // tapping or hovering anything without a data-tip hides it again.
@@ -2134,10 +2010,9 @@ function fillHero() {
 fillHero();
 addEventListener("resize", fillHero);
 
-// Account chip in the header. Signing in (or out) reloads: the whole app —
-// syncOn, the pulled pack, the guesses — keys off the account at boot.
-// Signing out clears the local caches so the site falls back to the
-// built-in baseline rankings rather than the departed account's copy.
+// Account chip in the header. Signing in (or out) reloads: Henry's starting
+// pack keys off the account at boot. Signing out only forgets the name: the
+// board in this browser is its only copy, so it stays.
 const accountBox = $("#account");
 
 function showSignin() {
@@ -2159,38 +2034,16 @@ function showSignin() {
 
 function renderAccount() {
   if (!accountBox) return;
-  if (isOwner && syncOn && !ownerSecret) {
-    accountBox.innerHTML = `<form id="secret-form" title="saves to the sheet need the owner secret">
-      <span class="who">${account}</span>
-      <input id="owner-secret" type="password" aria-label="Owner secret" placeholder="owner secret"
-        autocomplete="current-password" class="${refused ? "bad" : ""}">
-      <button>Save</button>
-      <button type="button" id="signout">sign out</button>
-    </form>`;
-    $("#secret-form").addEventListener("submit", (e) => {
-      e.preventDefault();
-      const value = $("#owner-secret").value;
-      if (!value) { $("#owner-secret").focus(); return; }
-      ownerSecret = value;
-      store.setItem(SECRET_KEY, value);
-      const again = refused;
-      refused = null;
-      renderAccount();
-      if (again) postSync(again);
-    });
-  } else if (account) {
-    accountBox.innerHTML = `<span class="who" title="rankings save to this account">${account}</span>
-      <button id="signout" title="back to the default rankings">sign out</button>`;
+  if (account) {
+    accountBox.innerHTML = `<span class="who" title="rankings save in this browser">${account}</span>
+      <button id="signout" title="forget the name; the rankings stay in this browser">sign out</button>`;
   } else {
-    accountBox.innerHTML = `<button id="signin" title="a username is all it takes — your rankings sync to it">Sign in</button>`;
+    accountBox.innerHTML = `<button id="signin" title="a username is all it takes — rankings save in this browser">Sign in</button>`;
     $("#signin").addEventListener("click", showSignin);
     return;
   }
   $("#signout").addEventListener("click", () => {
     store.removeItem(USER_KEY);
-    store.removeItem(EDITS_KEY);
-    store.removeItem(GUESS_KEY);
-    store.removeItem(SECRET_KEY);
     location.reload();
   });
 }
