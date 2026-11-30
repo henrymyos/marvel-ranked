@@ -12,12 +12,11 @@ python3 -m http.server 8080    # then open http://localhost:8080
 
 | File | What it holds |
 |---|---|
-| `data.js` | Every title with rating, phase and year (synced from the Google Sheet) |
+| `data.js` | Every title with phase, year and release order, the Coming up list, and Henry's rankings (`HENRY`), kept by hand |
 | `releases.js` | Release dates for the Upcoming tab, kept by hand (official dates only, `null` = TBA) |
 | `covers.js` | Title -> poster URL |
 | `imdb.js`, `rt.js` | IMDb ratings and Rotten Tomatoes scores per movie |
 | `characters.js` | Hero and villain rosters, portraits in `art/characters/` (96 px roster thumbs in `art/characters/96/`) |
-| `sync.js` | Cross-device sync through the sheet's Apps Script web app; clear its `url` to make the site browser-local |
 | `art/` | Local poster art for titles without a usable Wikipedia image, plus `art/120/` and `art/250/` thumbs (`cwebp -q 80 -resize <w> 0`) |
 
 ## Refresh the data
@@ -25,20 +24,18 @@ python3 -m http.server 8080    # then open http://localhost:8080
 Each script rewrites one data file; review the diff before committing.
 
 ```sh
-node scripts/fetch-sheet.mjs                 # data.js from the Google Sheet
-node scripts/fetch-sheet.mjs --from x.csv    # ...or from a downloaded CSV export
 node scripts/fetch-covers.mjs                # covers.js
 node scripts/fetch-imdb.mjs                  # imdb.js
 node scripts/fetch-rt.mjs                    # rt.js
 node scripts/fetch-characters.mjs            # characters.js + art/characters/
 ```
 
-`scripts/sheet-webapp.gs` is the Apps Script behind `sync.js`, deployed from the sheet's Apps Script editor. Layout notes for the sheet are at the top of `scripts/fetch-sheet.mjs`.
+Rankings live only on the site: each browser keeps its own board in localStorage (no server, no sync). Signing in as "Henry" on a browser with nothing saved starts from `HENRY` in `data.js`. The Google Sheet sync was retired on 2026-11-30.
 
 ## Tests
 
 ```sh
-node --test    # checks data.js after a sheet sync, characters.js after fetch-characters
+node --test    # checks data.js, releases.js, and the fetched data files
 ```
 
 `scripts/`, `tests/` and this README are kept out of the deploy by `.vercelignore`.
