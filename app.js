@@ -1,5 +1,22 @@
 const $ = (sel) => document.querySelector(sel);
 
+// Blocked storage (Safari's "Block All Cookies", some in-app browsers) throws
+// on any localStorage access, which would stop this script before anything
+// renders. Fall back to memory: edits then last for the visit only.
+const store = (() => {
+  try {
+    localStorage.getItem("x");
+    return localStorage;
+  } catch {
+    const m = new Map();
+    return {
+      getItem: (k) => (m.has(k) ? m.get(k) : null),
+      setItem: (k, v) => void m.set(k, String(v)),
+      removeItem: (k) => void m.delete(k),
+    };
+  }
+})();
+
 const avg = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const fmt = (n) => (Math.round(n * 100) / 100).toFixed(2).replace(/0$/, "").replace(/\.0$/, "");
 
@@ -35,8 +52,8 @@ let unwatchedShows = byRelease([...SHOW_META.values(), ...UNWATCHED_META.values(
 // when the site was single-user, so a device that visited before accounts
 // existed would otherwise show those rankings to a signed-out visitor.
 const EDITS_KEY = "marvelRankedEdits.v2";
-localStorage.removeItem("marvelRankedEdits");
-localStorage.removeItem("marvelRankedGuesses");
+store.removeItem("marvelRankedEdits");
+store.removeItem("marvelRankedGuesses");
 
 // Promoted legacy seasons ride in the guesses store: title -> rating, or
 // null while the season is still in the pool. The sheet keeps the legacy
@@ -129,11 +146,11 @@ function cleanGuesses(raw) {
   }
   return out;
 }
-try { guesses = cleanGuesses(JSON.parse(localStorage.getItem(GUESS_KEY))); } catch {}
+try { guesses = cleanGuesses(JSON.parse(store.getItem(GUESS_KEY))); } catch {}
 legacyPromoted = guesses[LEGACY_STORE] ?? {};
 
 (function loadEdits() {
-  try { applyPack(JSON.parse(localStorage.getItem(EDITS_KEY))); } catch {}
+  try { applyPack(JSON.parse(store.getItem(EDITS_KEY))); } catch {}
 })();
 
 // Accounts are just a username — no password, it's not that serious. The
@@ -142,7 +159,7 @@ legacyPromoted = guesses[LEGACY_STORE] ?? {};
 // "Henry" IS the sheet). Signed out, edits stay in this browser only.
 const USER_KEY = "marvelRankedUser";
 let account = null;
-try { account = localStorage.getItem(USER_KEY) || null; } catch {}
+try { account = store.getItem(USER_KEY) || null; } catch {}
 const VALID_USER = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,23}$/;
 if (account && !VALID_USER.test(account)) account = null;
 
@@ -175,7 +192,7 @@ function exampleTopTen() {
   return scored.slice(0, DEMO_SIZE).map(({ t, s }) => ({ t, r: Math.round(((s - lo) / (hi - lo)) * 10) }));
 }
 
-if (!account && localStorage.getItem(EDITS_KEY) === null) {
+if (!account && store.getItem(EDITS_KEY) === null) {
   demoMode = applyPack({ movies: exampleTopTen() });
 }
 
@@ -236,7 +253,7 @@ function saveEdits() {
   else delete guesses[LEGACY_STORE];
   // The store lives in the guesses, so this save has to leave their local
   // copy in step — otherwise a promoted season's rating is only in the pack.
-  localStorage.setItem(GUESS_KEY, JSON.stringify(guesses));
+  store.setItem(GUESS_KEY, JSON.stringify(guesses));
   // The sheet keeps a per-phase movie rating list and average (D/E/F rows);
   // recompute them here so the web app can keep those cells in step.
   const phases = [1, 2, 3, 4, 5, 6].map((p) => {
@@ -256,7 +273,7 @@ function saveEdits() {
   // The unwatched list carries unranked movies too: for the owner's sheet
   // it's "clear these ratings", and applyPack rebuilds both pools from it.
   const body = { movies: pack(movies), shows: pack(shows), unwatched: [...unwatchedShows, ...unrankedMovies], phases, franchises, guesses };
-  localStorage.setItem(EDITS_KEY, JSON.stringify({
+  store.setItem(EDITS_KEY, JSON.stringify({
     movies: body.movies, shows: body.shows, unwatched: body.unwatched,
   }));
   if (!syncOn) return;
@@ -288,7 +305,7 @@ function saveEdits() {
 // with it — important when data.js is behind the sheet and the in-memory
 // rankings are stale. (The web app ignores absent fields.)
 function pushGuesses() {
-  localStorage.setItem(GUESS_KEY, JSON.stringify(guesses));
+  store.setItem(GUESS_KEY, JSON.stringify(guesses));
   if (!syncOn) return;
   fetch(SYNC.url, { method: "POST", body: JSON.stringify({ token: SYNC.token, user: account, guesses }) })
     .catch(() => {});
@@ -341,7 +358,7 @@ function performUndo() {
   guesses = undoState.guesses;
   legacyPromoted = guesses[LEGACY_STORE] ?? {};
   applyPack(undoState);
-  localStorage.setItem(GUESS_KEY, JSON.stringify(guesses));
+  store.setItem(GUESS_KEY, JSON.stringify(guesses));
   dismissUndo();
   if (packChanged) saveEdits();
   else pushGuesses();
@@ -757,7 +774,7 @@ function leaveShowcase() {
 function renderRankings() {
   if (showcase) return renderShowcase();
   closeGuessPop();
-  const edited = localStorage.getItem(EDITS_KEY) !== null;
+  const edited = store.getItem(EDITS_KEY) !== null;
   const upMovies = UPCOMING.filter((t) => !isUpcomingShow(t));
   const upShows = UPCOMING.filter(isUpcomingShow);
   $("#view").innerHTML = `
@@ -820,7 +837,7 @@ function renderRankings() {
     btn.addEventListener("click", () => cards[btn.dataset.card]?.()));
   $("#reset-edits")?.addEventListener("click", (e) => {
     e.preventDefault();
-    localStorage.removeItem(EDITS_KEY);
+    store.removeItem(EDITS_KEY);
     location.reload();
   });
 }
@@ -2006,7 +2023,7 @@ if (syncOn) {
         } else {
           guesses = cleanGuesses(live.guesses);
           legacyPromoted = guesses[LEGACY_STORE] ?? {};
-          localStorage.setItem(GUESS_KEY, JSON.stringify(guesses));
+          store.setItem(GUESS_KEY, JSON.stringify(guesses));
         }
       }
       const packApplied = applyPack(live);
@@ -2015,7 +2032,7 @@ if (syncOn) {
         // season comes back from the sheet without its rating, and a cache
         // holding that would fail to load on the next visit.
         const cache = (xs) => [...xs].sort((a, b) => a.rank - b.rank).map((i) => ({ t: i.title, r: i.rating }));
-        localStorage.setItem(EDITS_KEY, JSON.stringify({
+        store.setItem(EDITS_KEY, JSON.stringify({
           movies: cache(movies), shows: cache(shows), unwatched: [...unwatchedShows, ...unrankedMovies],
         }));
       }
@@ -2111,7 +2128,7 @@ function showSignin() {
     e.preventDefault();
     const name = input.value.trim();
     if (!VALID_USER.test(name)) { input.classList.add("bad"); input.focus(); return; }
-    localStorage.setItem(USER_KEY, name);
+    store.setItem(USER_KEY, name);
     location.reload();
   });
 }
@@ -2122,9 +2139,9 @@ function renderAccount() {
     accountBox.innerHTML = `<span class="who" title="rankings save to this account">${account}</span>
       <button id="signout" title="back to the default rankings">sign out</button>`;
     $("#signout").addEventListener("click", () => {
-      localStorage.removeItem(USER_KEY);
-      localStorage.removeItem(EDITS_KEY);
-      localStorage.removeItem(GUESS_KEY);
+      store.removeItem(USER_KEY);
+      store.removeItem(EDITS_KEY);
+      store.removeItem(GUESS_KEY);
       location.reload();
     });
   } else {
