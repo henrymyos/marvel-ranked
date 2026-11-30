@@ -4,13 +4,19 @@
 // The owner account ("Henry") reads and writes the formatted sheet itself,
 // exactly as before — the sheet IS that account's data. Every other
 // username gets a row in a "Users" tab (created on first save) holding its
-// rankings and guesses as JSON. No passwords: knowing a username is
-// logging in, by design.
+// rankings and guesses as JSON. No passwords for those: knowing a username
+// is logging in, by design. The owner account is the exception for WRITES:
+// a save as "Henry" must carry the owner secret, which lives only in this
+// script's Script Properties (never in the repo or the site's code). Reads
+// stay open, as before.
 //
 // ONE-TIME SETUP
 //   1. Open the Marvel Ranked sheet, then Extensions > Apps Script.
 //   2. Replace the default Code.gs contents with this file.
 //   3. Change TOKEN below to any random string.
+//   3b. Project Settings (gear) > Script Properties > Add script property:
+//        Property: ownerSecret   Value: a long passphrase only you know.
+//      The site asks for it once per browser when you sign in as Henry.
 //   4. Deploy > New deployment > type "Web app":
 //        Execute as: Me
 //        Who has access: Anyone
@@ -18,7 +24,8 @@
 //   5. In the site's sync.js, set url to that /exec URL and token to TOKEN.
 //
 // UPDATING AN EXISTING DEPLOYMENT (keeps the same /exec URL)
-//   Paste the new code, keep TOKEN as it was, then:
+//   Paste the new code, keep TOKEN as it was, make sure Script Property
+//   ownerSecret is set (step 3b; without it every save as Henry is refused), then:
 //   Deploy > Manage deployments > edit (pencil) > Version: New version > Deploy.
 //
 // For the owner account the app only touches ratings (column B) and the
@@ -31,6 +38,17 @@ const TOKEN = "change-me";
 // The account whose data lives in the formatted sheet itself.
 const OWNER_KEY = "henry";
 const OWNER_NAME = "Henry";
+
+// Owner saves need body.secret to match Script Property "ownerSecret".
+// Unset or empty = every owner save is refused (fails closed).
+function ownerSecretOk_(given) {
+  var want = PropertiesService.getScriptProperties().getProperty("ownerSecret") || "";
+  given = typeof given === "string" ? given : "";
+  if (!want || given.length !== want.length) return false;
+  var diff = 0; // full-length compare: no early exit on the first wrong char
+  for (var i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ given.charCodeAt(i);
+  return diff === 0;
+}
 
 function norm_(u) { return String(u == null ? "" : u).trim(); }
 function userKey_(u) { return norm_(u).toLowerCase(); }
@@ -151,7 +169,7 @@ function ownerGet_() {
   };
 }
 
-// POST { token, user, movies: [{t, r}...] best-to-worst, shows: [...],
+// POST { token, user, secret (owner only), movies: [{t, r}...] best-to-worst, shows: [...],
 // unwatched: [...], guesses: {} } -> saves to that account. Absent fields
 // are left untouched, so a guess-only save never clears rankings.
 function doPost(e) {
@@ -160,7 +178,10 @@ function doPost(e) {
   if ((body.token || "") !== TOKEN) return json_({ ok: false, error: "bad token" });
   var user = norm_(body.user || OWNER_NAME);
   if (!validUser_(user)) return json_({ ok: false, error: "bad username" });
-  if (userKey_(user) === OWNER_KEY) return json_(ownerPost_(body));
+  if (userKey_(user) === OWNER_KEY) {
+    if (!ownerSecretOk_(body.secret)) return json_({ ok: false, error: "owner secret" });
+    return json_(ownerPost_(body));
+  }
   return json_(memberPost_(user, body));
 }
 

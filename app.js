@@ -165,6 +165,32 @@ if (account && !VALID_USER.test(account)) account = null;
 
 const syncOn = typeof SYNC !== "undefined" && SYNC.url && !!account;
 
+// The owner account writes the real sheet, so its saves carry the owner
+// secret the web app checks server-side (Script Property "ownerSecret").
+// The site never ships it: the owner types it once per browser. Readers
+// signed in as "Henry" without it can look but not save.
+const SECRET_KEY = "marvelRankedOwnerSecret";
+const isOwner = !!account && account.trim().toLowerCase() === "henry";
+let ownerSecret = isOwner ? store.getItem(SECRET_KEY) || null : null;
+let refused = null; // the saves the web app refused for a missing/wrong secret
+
+// Every sync write goes through here. A refused owner save is kept and
+// re-sent once the right secret is typed, so the edit is not lost.
+function postSync(body) {
+  const send = { token: SYNC.token, user: account, ...body };
+  if (isOwner && ownerSecret) send.secret = ownerSecret;
+  return fetch(SYNC.url, { method: "POST", body: JSON.stringify(send) })
+    .then((r) => r.json())
+    .then((res) => {
+      if (res?.error !== "owner secret") return;
+      refused = { ...refused, ...body };
+      ownerSecret = null;
+      store.removeItem(SECRET_KEY);
+      renderAccount();
+    })
+    .catch(() => {});
+}
+
 // A shared link should land on a board with something on it. A first-time
 // visitor — no account, nothing ranked in this browser yet — gets an example
 // top 10, so the rankings, stats and comparison tabs all have something to
@@ -280,8 +306,7 @@ function saveEdits() {
   const seq = ++saveSeq;
   // The POST's own response is unreliable; what matters is what a fresh read
   // of the sheet says. Skip verification if a newer save started meanwhile.
-  fetch(SYNC.url, { method: "POST", body: JSON.stringify({ token: SYNC.token, user: account, ...body }) })
-    .catch(() => {})
+  postSync(body)
     .then(() => new Promise((r) => setTimeout(r, 2000)))
     .then(() => fetchLive())
     .then((live) => {
@@ -307,8 +332,7 @@ function saveEdits() {
 function pushGuesses() {
   store.setItem(GUESS_KEY, JSON.stringify(guesses));
   if (!syncOn) return;
-  fetch(SYNC.url, { method: "POST", body: JSON.stringify({ token: SYNC.token, user: account, guesses }) })
-    .catch(() => {});
+  postSync({ guesses });
 }
 
 // One-level undo: every change snapshots the state it replaced and offers
@@ -2135,19 +2159,40 @@ function showSignin() {
 
 function renderAccount() {
   if (!accountBox) return;
-  if (account) {
+  if (isOwner && syncOn && !ownerSecret) {
+    accountBox.innerHTML = `<form id="secret-form" title="saves to the sheet need the owner secret">
+      <span class="who">${account}</span>
+      <input id="owner-secret" type="password" aria-label="Owner secret" placeholder="owner secret"
+        autocomplete="current-password" class="${refused ? "bad" : ""}">
+      <button>Save</button>
+      <button type="button" id="signout">sign out</button>
+    </form>`;
+    $("#secret-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const value = $("#owner-secret").value;
+      if (!value) { $("#owner-secret").focus(); return; }
+      ownerSecret = value;
+      store.setItem(SECRET_KEY, value);
+      const again = refused;
+      refused = null;
+      renderAccount();
+      if (again) postSync(again);
+    });
+  } else if (account) {
     accountBox.innerHTML = `<span class="who" title="rankings save to this account">${account}</span>
       <button id="signout" title="back to the default rankings">sign out</button>`;
-    $("#signout").addEventListener("click", () => {
-      store.removeItem(USER_KEY);
-      store.removeItem(EDITS_KEY);
-      store.removeItem(GUESS_KEY);
-      location.reload();
-    });
   } else {
     accountBox.innerHTML = `<button id="signin" title="a username is all it takes — your rankings sync to it">Sign in</button>`;
     $("#signin").addEventListener("click", showSignin);
+    return;
   }
+  $("#signout").addEventListener("click", () => {
+    store.removeItem(USER_KEY);
+    store.removeItem(EDITS_KEY);
+    store.removeItem(GUESS_KEY);
+    store.removeItem(SECRET_KEY);
+    location.reload();
+  });
 }
 renderAccount();
 
