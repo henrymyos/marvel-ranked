@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://marvel-ranked-two.vercel.app/sitemap.xml
