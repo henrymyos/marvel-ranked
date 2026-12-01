@@ -550,8 +550,8 @@ function makeDraggable(containers, onCommit) {
         window.removeEventListener("pointerup", finish);
         window.removeEventListener("pointercancel", finish);
         row.classList.remove("dragging");
-        // If a re-render replaced the list mid-drag (e.g. the boot sync
-        // landed), the drop would commit from a detached DOM — discard it.
+        // If a re-render replaced the list mid-drag, the drop would commit
+        // from a detached DOM — discard it.
         if (ev.type === "pointerup" && container.isConnected) onCommit();
         else views[currentView]();
       };
@@ -1642,9 +1642,9 @@ function renderLegacy() {
 
 // Drag-to-rank picture lists: the Spider-Man, Heroes and Villains tabs are
 // the same widget over a different roster. Each ordering is its own thing —
-// separate from the MCU rankings and their zero-sum averages — and syncs
-// across devices by riding in the guesses store under a reserved key (title
-// lookups never collide with a leading "__").
+// separate from the MCU rankings and their zero-sum averages — and rides in
+// the guesses store under a reserved key (title lookups never collide with a
+// leading "__").
 //
 // A saved order is kept even when the roster changes underneath it: known
 // entries hold their places and anything new lands at the bottom, so adding
