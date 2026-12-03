@@ -2032,6 +2032,8 @@ document.querySelector("nav.tabs").addEventListener("click", (e) => {
   if (!btn) return;
   document.querySelectorAll("nav.tabs button").forEach((b) => { b.classList.toggle("active", b === btn); b.setAttribute("aria-pressed", b === btn); });
   currentView = btn.dataset.view;
+  // The tab lives in the URL hash so a reload or a shared link opens it; Rankings keeps the bare URL.
+  history.replaceState(null, "", currentView === "rankings" ? location.pathname + location.search : `#${currentView}`);
   views[currentView]();
 });
 
@@ -2140,4 +2142,9 @@ function renderAccount() {
 }
 renderAccount();
 
-renderRankings();
+const startView = location.hash.slice(1);
+if (startView !== "rankings" && Object.hasOwn(views, startView)) {
+  showcase = false; // a tab link skips the showcase, like "Make your own"
+  renderDemoBanner();
+  document.querySelector(`nav.tabs button[data-view="${startView}"]`).click();
+} else renderRankings();
