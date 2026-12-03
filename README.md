@@ -30,6 +30,8 @@ node scripts/fetch-rt.mjs                    # rt.js
 node scripts/fetch-characters.mjs            # characters.js + art/characters/
 ```
 
+Each tab has its own link: `#xmen`, `#upcoming`, … (the tab names in `index.html`); a link to a tab skips the first-visit showcase.
+
 Rankings live only on the site: each browser keeps its own board in localStorage (no server, no sync). Signing in as "Henry" on a browser with nothing saved starts from `HENRY` in `data.js`. The Google Sheet sync was retired on 2026-11-30.
 
 ## Tests
