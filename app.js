@@ -1343,6 +1343,39 @@ function phaseAverages(items, unit) {
     .join("");
 }
 
+// Phases ranked by where their films sit on the movie board: mean board
+// place (#1 = best) per phase, lowest first. Unranked films aren't in the list.
+function phaseRanks(list) {
+  const byPhase = new Map();
+  list.forEach((m, i) => {
+    if (m.phase == null) return;
+    if (!byPhase.has(m.phase)) byPhase.set(m.phase, []);
+    byPhase.get(m.phase).push({ title: m.title, rank: i + 1 });
+  });
+  return [...byPhase].map(([phase, xs]) => ({
+    phase, count: xs.length, average: avg(xs.map((x) => x.rank)),
+    best: xs[0], worst: xs[xs.length - 1],
+  })).sort((a, b) => a.average - b.average || a.phase - b.phase);
+}
+
+function phaseRanksPanel() {
+  const ranked = phaseRanks(movies);
+  if (!ranked.length) return "";
+  return `<div class="panel"><h2>Your phases ranked <span class="note">movies</span></h2>
+    <div class="phaserank">${ranked.map((p, i) => `
+      <div class="pr-row" style="--phase:${PHASE_COLORS[p.phase] ?? "#8a8781"}">
+        <span class="rank">${i + 1}</span>
+        <span class="pr-main">
+          <span class="pr-name">Phase ${p.phase} <span class="pr-count">${p.count} film${p.count === 1 ? "" : "s"}</span></span>
+          <span class="pr-meta">Best: ${p.best.title} (#${p.best.rank})</span>
+          <span class="pr-meta">Worst: ${p.worst.title} (#${p.worst.rank})</span>
+        </span>
+        <span class="pr-avg"><span class="pr-num">#${p.average.toFixed(1)}</span><span class="pr-lbl">avg rank</span></span>
+      </div>`).join("")}</div>
+    <p class="fineprint">Average of your movie-board rank (#1 = best of ${movies.length}) for each ranked film in the phase; lowest average first. Unranked films are skipped.</p>
+  </div><div class="section-gap"></div>`;
+}
+
 // Franchise members are derived from titles so their averages track live
 // rating edits. FRANCHISES' rating lists in data.js are only a fallback for franchises
 // whose titles we fail to match.
@@ -1377,6 +1410,7 @@ function renderPhases() {
     .sort((a, b) => b.average - a.average);
   $("#view").innerHTML = `
     ${renderStats()}
+    ${phaseRanksPanel()}
     <div class="grid-2">
       <div class="panel"><h2>Phase averages <span class="note">movies</span></h2>
         ${phaseAverages(movies, "films")}
@@ -1659,18 +1693,18 @@ function rosterOrder(storeKey, keys) {
 
 // cfg: { storeKey, entries: [{ key, name, sub, color, img }], heading, note,
 //        cardTitle, cardFile, cardLimit, fineprint }
+// cfg.pool: entries with no saved place sit unnumbered in a "Not ranked yet"
+// list (entries order) instead of being numbered at the bottom.
 function renderRoster(cfg) {
-  const order = rosterOrder(cfg.storeKey, cfg.entries.map((e) => e.key));
+  const all = rosterOrder(cfg.storeKey, cfg.entries.map((e) => e.key));
+  const saved = new Set(Array.isArray(guesses[cfg.storeKey]) ? guesses[cfg.storeKey] : []);
+  const order = cfg.pool ? all.filter((k) => saved.has(k)) : all;
+  const unranked = cfg.pool ? all.filter((k) => !saved.has(k)) : [];
   const byKey = new Map(cfg.entries.map((e) => [e.key, e]));
-  $("#view").innerHTML = `
-    <div class="panel rosterwrap">
-      <h2>${cfg.heading} <button class="avgchip cardbtn" id="roster-h2h"
-        title="rank by picking one at a time instead of dragging">head to head</button><button class="avgchip cardbtn" id="roster-card"
-        title="make a shareable top-${cfg.cardLimit} image">top ${cfg.cardLimit} card</button><span class="note">${cfg.note}</span></h2>
-      <div class="rosterlist${cfg.portraits ? " portraits" : ""}">${order.map((key, i) => {
-        const e = byKey.get(key);
-        return `<div class="rosterrow" data-drag data-title="${key}">
-          <span class="rank">${i + 1}</span>
+  const row = (key, rank) => {
+    const e = byKey.get(key);
+    return `<div class="rosterrow" data-drag data-title="${key}">
+          <span class="rank">${rank}</span>
           <div class="card" style="--phase:${e.color}">
             ${e.img ? `<img src="${e.thumb ?? e.img}" alt="" loading="lazy">` : `<span class="noimg">${e.name.slice(0, 2).toUpperCase()}</span>`}
             <span class="meta">
@@ -1680,11 +1714,19 @@ function renderRoster(cfg) {
           </div>
           <span class="grip" title="drag to reorder">⠿</span>
         </div>`;
-      }).join("")}</div>
+  };
+  $("#view").innerHTML = `
+    <div class="panel rosterwrap">
+      <h2>${cfg.heading} <button class="avgchip cardbtn" id="roster-h2h"
+        title="rank by picking one at a time instead of dragging">head to head</button>${order.length ? `<button class="avgchip cardbtn" id="roster-card"
+        title="make a shareable top-${cfg.cardLimit} image">top ${Math.min(cfg.cardLimit, order.length)} card</button>` : ""}<span class="note">${cfg.note}</span></h2>
+      <div class="rosterlist${cfg.portraits ? " portraits" : ""}${cfg.pool ? " droplist" : ""}" data-empty="${cfg.emptyHint ?? ""}">${order.map((key, i) => row(key, i + 1)).join("")}</div>
+      ${cfg.pool && unranked.length ? `<h2 class="subheading">Not ranked yet <span class="note">${unranked.length} · release order · drag one up to rank it</span></h2>
+      <div class="rosterlist pool">${unranked.map((key) => row(key, "–")).join("")}</div>` : ""}
       <p class="fineprint">${cfg.fineprint}</p>
     </div>`;
   const list = $("#view").querySelector(".rosterlist");
-  makeDraggable([list], () => {
+  makeDraggable([list, $("#view").querySelector(".rosterlist.pool")], () => {
     const snap = snapshotState();
     guesses[cfg.storeKey] = [...list.children].filter((el) => el.dataset.title).map((el) => el.dataset.title);
     pushGuesses();
@@ -1694,7 +1736,7 @@ function renderRoster(cfg) {
   $("#roster-card")?.addEventListener("click", () =>
     openShareCard(order.map((key, i) => ({ title: key, rank: i + 1 })),
       cfg.cardTitle, cfg.cardFile, cfg.cardLimit));
-  $("#roster-h2h")?.addEventListener("click", () => openHeadToHead(cfg, order));
+  $("#roster-h2h")?.addEventListener("click", () => openHeadToHead(cfg, [...order, ...unranked]));
 }
 
 // Head-to-head: dragging 57 characters into order is a slog, so this asks
@@ -1882,6 +1924,54 @@ function renderSpiderman() {
   });
 }
 
+// Fox's X-Men films plus Deadpool & Wolverine, release order. Keys match
+// MOVIES titles where one exists; "X-Men (2000)" keeps clear of the upcoming
+// MCU "X-Men".
+const XMEN_MOVIES = [
+  ["X-Men (2000)", 2000, "Original trilogy"],
+  ["X2: X-Men United", 2003, "Original trilogy"],
+  ["X-Men: The Last Stand", 2006, "Original trilogy"],
+  ["X-Men Origins: Wolverine", 2009, "Wolverine"],
+  ["X-Men: First Class", 2011, "First Class era"],
+  ["The Wolverine", 2013, "Wolverine"],
+  ["X-Men: Days of Future Past", 2014, "First Class era"],
+  ["Deadpool", 2016, "Deadpool"],
+  ["X-Men: Apocalypse", 2016, "First Class era"],
+  ["Logan", 2017, "Wolverine"],
+  ["Deadpool 2", 2018, "Deadpool"],
+  ["Dark Phoenix", 2019, "First Class era"],
+  ["The New Mutants", 2020, "Spin-off"],
+  ["Deadpool and Wolverine", 2024, "Deadpool"],
+];
+const XMEN_ERAS = {
+  "Original trilogy": "#4a86e8", "First Class era": "#a05ce8",
+  "Wolverine": "#ef9f43", "Deadpool": "#e05252", "Spin-off": "#3fb68b",
+};
+
+function renderXmen() {
+  renderRoster({
+    storeKey: "__xmen",
+    pool: true,
+    emptyHint: "Nothing ranked yet. Drag a film up here, or use head to head.",
+    h2hPrompt: "Better X-Men movie?",
+    entries: XMEN_MOVIES.map(([t, year, era]) => {
+      // An MCU film keeps its board place visible, but it isn't an X-Men rank.
+      const mcu = movies.findIndex((m) => m.title === t);
+      return {
+        key: t, name: t.replace(" (2000)", ""), color: XMEN_ERAS[era],
+        sub: `${year} · ${era}${mcu >= 0 ? ` · MCU #${mcu + 1}` : ""}`,
+        img: COVERS[t], thumb: coverThumb(COVERS[t], 120), h2h: coverThumb(COVERS[t], 250),
+      };
+    }),
+    heading: "X-Men, ranked",
+    note: `${XMEN_MOVIES.length} movies, Fox era + Deadpool &amp; Wolverine · drag to reorder`,
+    cardTitle: "EVERY X-MEN MOVIE, RANKED",
+    cardFile: "marvel-ranked-xmen.png",
+    cardLimit: XMEN_MOVIES.length,
+    fineprint: `Separate from the MCU list, no ratings, just order. ${groupLegend(XMEN_ERAS)}`,
+  });
+}
+
 // 96 px copies for the 48 px roster cells; written by scripts/fetch-characters.mjs.
 const characterThumb = (img) => img.replace("art/characters/", "art/characters/96/");
 
@@ -1928,6 +2018,7 @@ const views = {
   rankings: renderRankings, phases: renderPhases,
   vs: () => renderVsSource(vsSource),
   spiderman: renderSpiderman,
+  xmen: renderXmen,
   heroes: renderHeroes,
   villains: renderVillains,
   legacy: renderLegacy,
