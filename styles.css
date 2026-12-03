@@ -106,6 +106,7 @@ nav.tabs button {
   background: none; border: none; border-bottom: 2px solid transparent;
   padding: 8px 14px; color: var(--text-secondary); cursor: pointer;
   font-family: var(--display); font-size: 15px; letter-spacing: 0.02em;
+  min-height: 44px;
 }
 nav.tabs button:hover { color: var(--text-primary); }
 nav.tabs button.active { color: var(--text-primary); border-bottom-color: var(--text-primary); font-weight: 600; }
@@ -226,6 +227,8 @@ button.guess {
   cursor: grab; color: var(--text-muted); font-size: 12px; text-align: center;
   user-select: none; -webkit-user-select: none; touch-action: none; padding: 3px 0;
 }
+.grip { position: relative; }
+.grip::before { content: ""; position: absolute; inset: -10px -13px; }
 .grip:hover { color: var(--text-primary); }
 .dragging { opacity: 0.92; }
 .row.dragging .cellbox { outline: 2px dashed rgba(255, 255, 255, 0.55); }
@@ -245,7 +248,9 @@ button.guess {
   border-radius: 999px; padding: 2px 10px;
 }
 .avgchip.off { color: #ff7a7a; border-color: #cf3535; }
-button.cardbtn { background: none; cursor: pointer; margin-right: 8px; }
+button.cardbtn { background: none; cursor: pointer; margin-right: 8px; position: relative; z-index: 1; }
+/* Invisible 44 px tap areas: the chip and grip stay small on screen. */
+button.cardbtn::before { content: ""; position: absolute; inset: -13px -1px; }
 button.cardbtn:hover { color: var(--text-primary); }
 
 /* Share-card modal: canvas preview plus download/share actions */
@@ -449,6 +454,26 @@ button.cardbtn:hover { color: var(--text-primary); }
 /* Character portraits are near-4:3 tall and lead with a face — give them a
    wider cell than a poster so they aren't cropped to a sliver */
 .rosterlist.portraits .card img { width: 48px; aspect-ratio: 3 / 4; }
+/* X-Men: the ranked list starts empty, so it doubles as a drop zone */
+.rosterlist.droplist:empty { min-height: 64px; border: 1px dashed var(--border); border-radius: 10px; place-items: center; }
+.rosterlist.droplist:empty::before { content: attr(data-empty); font-size: 12px; color: var(--text-muted); padding: 12px; text-align: center; }
+.rosterlist.pool .rank { opacity: 0.5; }
+/* Your phases ranked (Stats): phase-colored rows, average board rank at right */
+.phaserank { display: grid; gap: 6px; }
+@media (min-width: 860px) { .phaserank { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.pr-row {
+  display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: center;
+  background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--phase);
+  border-radius: 10px; padding: 8px 12px;
+}
+.pr-row .rank { text-align: right; font-family: var(--display); font-size: 20px; font-weight: 600; color: var(--text-muted); }
+.pr-main { min-width: 0; }
+.pr-name { display: block; font-weight: 600; }
+.pr-count { font-size: 12px; font-weight: 600; color: var(--text-muted); margin-left: 6px; }
+.pr-meta { display: block; font-size: 12px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-avg { text-align: right; }
+.pr-num { display: block; font-family: var(--display); font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pr-lbl { display: block; font-size: 12px; color: var(--text-muted); }
 /* Group color key under a character roster */
 .rosterkey { display: inline-flex; flex-wrap: wrap; gap: 4px 10px; margin-left: 4px; }
 .rosterkey span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
