@@ -2142,9 +2142,15 @@ function renderAccount() {
 }
 renderAccount();
 
-const startView = location.hash.slice(1);
-if (startView !== "rankings" && Object.hasOwn(views, startView)) {
+// Opens the tab a #<view> hash names; false when it names none (or Rankings).
+function openFromHash() {
+  const view = location.hash.slice(1);
+  if (view === "rankings" || !Object.hasOwn(views, view)) return false;
   showcase = false; // a tab link skips the showcase, like "Make your own"
   renderDemoBanner();
-  document.querySelector(`nav.tabs button[data-view="${startView}"]`).click();
-} else renderRankings();
+  document.querySelector(`nav.tabs button[data-view="${view}"]`).click();
+  return true;
+}
+// A tab link pasted into an already-open page; replaceState never fires this, so no loop.
+window.addEventListener("hashchange", openFromHash);
+if (!openFromHash()) renderRankings();
