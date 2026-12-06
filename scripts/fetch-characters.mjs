@@ -178,6 +178,7 @@ async function download(url, name) {
   const ext = EXT[res.headers.get("content-type")?.split(";")[0]] ?? "jpg";
   const file = `${OUT_DIR}/${slug(name)}.${ext}`;
   writeFileSync(file, Buffer.from(await res.arrayBuffer()));
+  // The committed full-size files were re-encoded once with `cwebp -q 80 -m 6 -metadata none` (3.72 -> 2.18 MB); do the same after a re-fetch.
   // 96 px copy for the 48 px roster cells (app.js characterThumb).
   const small = url.split("?")[0] + "/scale-to-width-down/96";
   const thumb = await fetch(small, { headers: { "User-Agent": UA, "Accept": "image/webp,image/*" } });
