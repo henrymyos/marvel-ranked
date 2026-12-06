@@ -1,7 +1,7 @@
 {
   "name": "Marvel Ranked",
   "short_name": "Marvel Ranked",
-  "description": "Every MCU movie and show, ranked.",
+  "description": "Rank every Marvel movie and show",
   "start_url": ".",
   "display": "standalone",
   "background_color": "#0d0d0d",
