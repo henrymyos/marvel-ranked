@@ -219,6 +219,9 @@ function renderDemoBanner() {
   if (existing) return;
   const el = document.createElement("div");
   el.className = "demo-banner";
+  // Sits between nav and main, so name it as a landmark or screen readers skip it in landmark navigation.
+  el.setAttribute("role", "region");
+  el.setAttribute("aria-label", "Example board");
   el.innerHTML = `👋&nbsp;<strong>Example board</strong> Someone else's top 10, so there's something here
     on a first visit. Drag a movie to make this board yours, or
     <button id="demo-clear">start from scratch</button>.`;
