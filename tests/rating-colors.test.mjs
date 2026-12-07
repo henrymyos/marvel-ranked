@@ -1,0 +1,33 @@
+// Rating cells (whole and blended averages) keep WCAG AA text contrast.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
+const grab = (re) => app.match(re)[0];
+const ctx = vm.createContext({});
+vm.runInContext([
+  grab(/const RATING_COLORS = [\s\S]*?\n\];\n/),
+  grab(/function mixHex[\s\S]*?\n}\n/),
+  grab(/function contrast[\s\S]*?\n}\n/),
+  grab(/function ratingColor[\s\S]*?\n}\n/),
+  "globalThis.out = { RATING_COLORS, contrast, ratingColor };",
+].join("\n"), ctx);
+const { RATING_COLORS, contrast, ratingColor } = ctx.out;
+
+test("contrast matches known WCAG ratios", () => {
+  assert.equal(contrast("#ffffff", "#000000"), 21);
+  assert.equal(contrast("#777777", "#777777"), 1);
+});
+
+test("every rating from 0 to 10 in 0.01 steps has at least 4.5:1 text contrast", () => {
+  for (let i = 0; i <= 1000; i++) {
+    const r = i / 100, { bg, ink } = ratingColor(r);
+    assert.ok(contrast(bg, ink) >= 4.5, `${r}: ${ink} on ${bg} = ${contrast(bg, ink).toFixed(2)}`);
+  }
+});
+
+test("whole ratings still use their palette stop unchanged", () => {
+  for (let r = 0; r <= 10; r++) assert.equal(ratingColor(r), RATING_COLORS[r]);
+});
