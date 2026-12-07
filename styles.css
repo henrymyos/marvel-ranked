@@ -18,7 +18,7 @@
   --surface: #1a1a19;
   --text-primary: #ffffff;
   --text-secondary: #c3c2b7;
-  --text-muted: #898781;
+  --text-muted: #8e8c86;
   --grid: #2c2c2a;
   --baseline: #383835;
   --border: rgba(255, 255, 255, 0.10);
@@ -137,7 +137,7 @@ nav.tabs button.active { color: var(--text-primary); border-bottom-color: var(--
   border-radius: 6px; padding: 5px 12px; min-width: 0;
 }
 .row .cellbox .title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.row .cellbox .phase-tag { opacity: 0.75; font-size: 12px; margin-left: 6px; }
+.row .cellbox .phase-tag { font-size: 12px; font-weight: 400; margin-left: 6px; }
 .row .cellbox .val { font-variant-numeric: tabular-nums; font-weight: 700; }
 .row:hover .cellbox { filter: brightness(1.06); }
 

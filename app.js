@@ -321,7 +321,7 @@ const isUpcomingShow = (t) => /season\b/i.test(t) || UPCOMING_SHOW_HINTS.include
 // the low end, bright green at 5, then a blue ladder — light blue 6,
 // blue 7, indigo 8 — with purple at 9 and pink reserved for perfect 10s.
 // Every tier boundary is a clear hue change rather than a subtle shade shift.
-// Ink is chosen per step for contrast.
+// Ink is chosen per step for contrast; every stop meets WCAG AA (4.5:1).
 // A rainbow can't also run light-to-dark, so hue alone can't say "higher".
 // The yellows were the brightest cells on the page at 3 and 4, shouting over
 // the 9s and 10s; they're toned down so the top of the scale stays loudest.
@@ -333,10 +333,10 @@ const RATING_COLORS = [
   { bg: "#b8b04a", ink: "#1a1a19" }, // 4  yellow-green
   { bg: "#3cbb54", ink: "#1a1a19" }, // 5  bright green
   { bg: "#5aa7e6", ink: "#1a1a19" }, // 6  light blue
-  { bg: "#2a78d6", ink: "#ffffff" }, // 7  blue
+  { bg: "#2976d3", ink: "#ffffff" }, // 7  blue
   { bg: "#5b50e0", ink: "#ffffff" }, // 8  indigo
   { bg: "#8338ec", ink: "#ffffff" }, // 9  purple
-  { bg: "#dd3fa4", ink: "#ffffff" }, // 10 pink
+  { bg: "#cc3a98", ink: "#ffffff" }, // 10 pink
 ];
 
 // Fractional ratings (phase/franchise averages) blend between the two
@@ -347,14 +347,26 @@ function mixHex(a, b, t) {
   return `#${lerp(ch(a, 1), ch(b, 1))}${lerp(ch(a, 3), ch(b, 3))}${lerp(ch(a, 5), ch(b, 5))}`;
 }
 
+// WCAG contrast ratio of two #rrggbb colors.
+function contrast(a, b) {
+  const lum = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
+  return (x + 0.05) / (y + 0.05);
+}
+
 function ratingColor(rating) {
   const r = Math.max(0, Math.min(10, Number(rating)));
   const lo = Math.floor(r), hi = Math.ceil(r), t = r - lo;
   if (lo === hi) return RATING_COLORS[lo];
-  return {
-    bg: mixHex(RATING_COLORS[lo].bg, RATING_COLORS[hi].bg, t),
-    ink: RATING_COLORS[t < 0.5 ? lo : hi].ink,
-  };
+  // A blend can land mid-brightness where neither ink reaches 4.5:1 (e.g.
+  // 6.6 between light blue and blue): dark ink only if it passes, else white
+  // ink on a cell darkened just enough.
+  let bg = mixHex(RATING_COLORS[lo].bg, RATING_COLORS[hi].bg, t);
+  if (contrast(bg, "#1a1a19") >= 4.5 && contrast(bg, "#1a1a19") >= contrast(bg, "#ffffff")) return { bg, ink: "#1a1a19" };
+  while (contrast(bg, "#ffffff") < 4.5) bg = mixHex(bg, "#000000", 0.03);
+  return { bg, ink: "#ffffff" };
 }
 
 function meterRow({ rank, title, rating, tag }) {
