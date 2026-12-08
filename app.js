@@ -997,7 +997,8 @@ function openShareCard(items, subtitle, filename, limit = 10, full = false) {
   const modal = document.createElement("div");
   modal.className = "share-modal";
   asDialog(modal, subtitle);
-  const close = () => { modal.remove(); document.removeEventListener("keydown", onKey); };
+  const opener = document.activeElement;
+  const close = () => { modal.remove(); document.removeEventListener("keydown", onKey); opener?.focus(); };
   const onKey = (e) => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", onKey);
   modal.innerHTML = `<div class="share-box"><p class="fineprint">Building your card…</p></div>`;
@@ -1807,6 +1808,7 @@ function openHeadToHead(cfg, order) {
     return null; // everything has faced everything
   }
 
+  const opener = document.activeElement;
   const modal = document.createElement("div");
   modal.className = "share-modal h2h-modal";
   asDialog(modal, cfg.h2hPrompt);
@@ -1842,6 +1844,8 @@ function openHeadToHead(cfg, order) {
     });
     modal.querySelector("[data-apply]").addEventListener("click", apply);
     modal.querySelector("[data-cancel]").addEventListener("click", close);
+    // Redrawing replaces the buttons, which would drop keyboard focus to the page behind.
+    modal.querySelector(".h2hpick, [data-apply]:not([disabled]), [data-cancel]").focus();
   }
 
   function choose(winner) {
@@ -1880,6 +1884,7 @@ function openHeadToHead(cfg, order) {
   function close() {
     document.removeEventListener("keydown", onKey);
     modal.remove();
+    opener?.focus(); // no-op after Apply: the view re-renders and the opener is gone
   }
 
   function onKey(e) {
