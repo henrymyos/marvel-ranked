@@ -1766,6 +1766,14 @@ const H2H_SEED_SPREAD = 8; // rating points per starting place
 // the old list's opinion, settling as it earns one of its own.
 const h2hStep = (matches) => 20 + 60 / (1 + matches);
 
+// A head-to-head redraw replaces every button. The arrow keys pick from
+// anywhere in the popup, so whoever is on Apply, Cancel or skip stays there;
+// after a pick (or from outside) focus goes to the new matchup's first pick.
+const H2H_KEEP_FOCUS = ["[data-apply]", "[data-cancel]", ".h2hskip"];
+function h2hKeptFocus(active, modal) {
+  return active && modal.contains(active) ? H2H_KEEP_FOCUS.find((s) => active.matches(s)) : undefined;
+}
+
 function openHeadToHead(cfg, order) {
   const byKey = new Map(cfg.entries.map((e) => [e.key, e]));
   const mid = (order.length - 1) / 2;
@@ -1816,6 +1824,7 @@ function openHeadToHead(cfg, order) {
 
   function draw(flash = "") {
     const [a, b] = pair ?? [];
+    const kept = h2hKeptFocus(document.activeElement, modal);
     modal.innerHTML = `
       <div class="share-box h2h-box">
         <h2>${cfg.h2hPrompt} <span class="note">tap the one you rate higher</span></h2>
@@ -1845,7 +1854,8 @@ function openHeadToHead(cfg, order) {
     modal.querySelector("[data-apply]").addEventListener("click", apply);
     modal.querySelector("[data-cancel]").addEventListener("click", close);
     // Redrawing replaces the buttons, which would drop keyboard focus to the page behind.
-    modal.querySelector(".h2hpick, [data-apply]:not([disabled]), [data-cancel]").focus();
+    ((kept && modal.querySelector(`${kept}:not([disabled])`))
+      ?? modal.querySelector(".h2hpick, [data-apply]:not([disabled]), [data-cancel]")).focus();
   }
 
   function choose(winner) {
