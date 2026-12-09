@@ -2072,6 +2072,258 @@ function renderVillains() {
   });
 }
 
+// ---- Compare: two boards side by side, read-only ----
+// Other boards come from the other names signed in on this browser, Henry's
+// published list (HENRY), or snapshots pasted in from a share link. Nothing
+// in this section writes a board: the only store writes are saveFriend and
+// removeFriend, and they touch FRIENDS_KEY alone (tests/compare.test.mjs).
+const FRIENDS_KEY = "marvelRankedFriends.v1";
+const SHARE_MAX = 20000; // chars of pasted text; a full board's link is ~5k
+const LIST_MAX = 300; // entries per list read from outside; the site has ~100 titles
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const packOf = (xs) => byRank(xs).map((i) => ({ t: i.title, r: i.rating }));
+
+// Untrusted board -> known titles with 0-10 ratings, in order, first copy wins.
+function cleanBoard(raw) {
+  const list = (xs, known) => {
+    const seen = new Set();
+    return (Array.isArray(xs) ? xs.slice(0, LIST_MAX) : []).flatMap((e) => {
+      const [t, r] = Array.isArray(e) ? e : [e?.t, e?.r];
+      if (typeof t !== "string" || !known.has(t) || !okRating(r) || seen.has(t)) return [];
+      seen.add(t);
+      return [{ t, r }];
+    });
+  };
+  return { movies: list(raw?.movies, MOVIE_META), shows: list(raw?.shows, ALL_SHOW_TITLES) };
+}
+
+const toB64 = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s)))
+  .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const fromB64 = (s) => new TextDecoder().decode(
+  Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)));
+
+// Only movie and show rankings travel; guesses and roster orders stay home.
+function shareCode(name, board, date) {
+  return toB64(JSON.stringify({
+    v: 1, n: name, d: date, m: board.movies.map((e) => [e.t, e.r]), s: board.shows.map((e) => [e.t, e.r]),
+  }));
+}
+
+// Pasted text is untrusted: a share link or a bare code, size-capped and
+// shape-checked. Returns { name, date, movies, shows } or null.
+function parseShareCode(text) {
+  text = String(text ?? "").trim();
+  if (!text || text.length > SHARE_MAX) return null;
+  const code = text.match(/(?:^|[#?&])add=([A-Za-z0-9_-]+)/)?.[1] ?? text;
+  if (!/^[A-Za-z0-9_-]+$/.test(code)) return null;
+  let raw;
+  try { raw = JSON.parse(fromB64(code)); } catch { return null; }
+  if (!raw || typeof raw !== "object" || raw.v !== 1) return null;
+  const board = cleanBoard({ movies: raw.m, shows: raw.s });
+  if (!board.movies.length && !board.shows.length) return null;
+  const name = typeof raw.n === "string" && VALID_USER.test(raw.n.trim()) ? raw.n.trim() : "";
+  return { name, date: DATE_RE.test(raw.d) ? raw.d : null, ...board };
+}
+
+function loadFriends(store) {
+  let raw = null;
+  try { raw = JSON.parse(store.getItem(FRIENDS_KEY)); } catch {}
+  const out = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  for (const f of Object.values(raw)) {
+    if (typeof f?.name !== "string" || !VALID_USER.test(f.name)) continue;
+    out[f.name.toLowerCase()] = { name: f.name, date: DATE_RE.test(f.date) ? f.date : null, ...cleanBoard(f) };
+  }
+  return out;
+}
+// A snapshot with the same name (any case) replaces the older one: that's the refresh.
+function saveFriend(store, snap) {
+  const all = loadFriends(store);
+  all[snap.name.toLowerCase()] = { name: snap.name, date: snap.date, movies: snap.movies, shows: snap.shows };
+  store.setItem(FRIENDS_KEY, JSON.stringify(all));
+}
+function removeFriend(store, name) {
+  const all = loadFriends(store);
+  delete all[name.toLowerCase()];
+  store.setItem(FRIENDS_KEY, JSON.stringify(all));
+}
+
+const storeKeys = (store) => Array.from({ length: store.length ?? 0 }, (_, i) => store.key(i));
+
+// Everyone this browser can compare. `mine` is the live board of whoever is
+// signed in (or the signed-out board); every other entry is a read-only copy.
+function comparePeople(store, me, mine) {
+  const meKey = me?.trim().toLowerCase() ?? null;
+  const people = [{ id: "me", label: me ? `${me} (you)` : "You (signed out)", short: me ?? "You", board: mine }];
+  const prefix = boardKeys("x")[0].slice(0, -1); // "marvelRankedEdits.v2:"
+  for (const k of storeKeys(store).filter((k) => k?.startsWith(prefix)).sort()) {
+    const name = k.slice(prefix.length);
+    if (name === meKey || !VALID_USER.test(name)) continue;
+    let raw = null;
+    try { raw = JSON.parse(store.getItem(k)); } catch {}
+    people.push({ id: `local:${name}`, label: `${name} (this browser)`, short: name, board: cleanBoard(raw) });
+  }
+  if (meKey !== "henry")
+    people.push({ id: "henry", label: "Henry (published list)", short: "Henry", board: cleanBoard(HENRY) });
+  for (const [key, f] of Object.entries(loadFriends(store)).sort())
+    people.push({ id: `friend:${key}`, label: `${f.name} (shared${f.date ? ` ${f.date}` : ""})`, short: f.name, board: f, friend: f.name });
+  return people;
+}
+
+// Every title either side ranked: A's order first, then titles only B ranked in B's order.
+// gap > 0 means B has it that many places lower than A does.
+function compareRows(a, b) {
+  const pos = (xs) => new Map(xs.map((e, i) => [e.t, { rank: i + 1, r: e.r }]));
+  const pa = pos(a), pb = pos(b);
+  return [...a.map((e) => e.t), ...b.filter((e) => !pa.has(e.t)).map((e) => e.t)].map((t) => {
+    const x = pa.get(t) ?? null, y = pb.get(t) ?? null;
+    return { t, a: x, b: y, gap: x && y ? y.rank - x.rank : null };
+  });
+}
+
+const FAR_GAP = 10;
+function compareSummary(rows) {
+  const both = rows.filter((r) => r.gap != null);
+  return {
+    shared: both.length,
+    avgGap: both.length ? avg(both.map((r) => Math.abs(r.gap))) : null,
+    far: both.filter((r) => Math.abs(r.gap) >= FAR_GAP).length,
+    splits: [...both].sort((x, y) => Math.abs(y.gap) - Math.abs(x.gap)).filter((r) => r.gap).slice(0, 3),
+    onlyA: rows.filter((r) => r.a && !r.b).length,
+    onlyB: rows.filter((r) => !r.a && r.b).length,
+  };
+}
+
+const compareState = { a: "me", b: null, kind: "movies", pending: null, msg: "" };
+
+function cmpCell(side) {
+  if (!side) return `<span class="cmprank">–</span><span class="cell none">–</span>`;
+  const c = ratingColor(side.r);
+  return `<span class="cmprank">${side.rank}</span><span class="cell" style="background:${c.bg};color:${c.ink}">${side.r}</span>`;
+}
+
+function cmpRow(r, A, B) {
+  const far = r.gap != null && Math.abs(r.gap) >= FAR_GAP;
+  const gapText = r.gap == null ? (r.a ? `${B} hasn't ranked it` : `${A} hasn't ranked it`)
+    : r.gap === 0 ? "same place" : `${B} has it ${Math.abs(r.gap)} place${Math.abs(r.gap) === 1 ? "" : "s"} ${r.gap > 0 ? "lower" : "higher"}`;
+  const gap = r.gap == null ? `<span class="cmpgap none">–</span>`
+    : r.gap === 0 ? `<span class="cmpgap">=</span>`
+    : `<span class="cmpgap ${r.gap > 0 ? "down" : "up"}">${r.gap > 0 ? "▼" : "▲"}${Math.abs(r.gap)}</span>`;
+  return `<div class="cmprow${far ? " far" : ""}" title="${esc(`${r.t} — ${gapText}`)}">
+    ${cmpCell(r.a)}<span class="title">${esc(r.t)}</span>${cmpCell(r.b)}${gap}
+  </div>`;
+}
+
+function renderCompare() {
+  // The example top 10 isn't anybody's board, so it never shows or travels as "you".
+  const mine = demoMode ? { movies: [], shows: [] } : { movies: packOf(movies), shows: packOf(shows) };
+  const people = comparePeople(store, account, mine);
+  const find = (id) => people.find((p) => p.id === id);
+  if (!find(compareState.a)) compareState.a = "me";
+  if (!find(compareState.b) || compareState.b === compareState.a)
+    compareState.b = people.find((p) => p.id !== compareState.a)?.id ?? null;
+  const A = find(compareState.a), B = find(compareState.b);
+  const pick = (side, cur) => `<select data-side="${side}" aria-label="${side === "a" ? "First" : "Second"} board">
+    ${people.map((p) => `<option value="${esc(p.id)}"${p.id === cur ? " selected" : ""}>${esc(p.label)}</option>`).join("")}</select>`;
+
+  let body = `<p class="fineprint">Nobody else to compare with yet. Add someone's ranking below.</p>`;
+  if (B) {
+    const rows = compareRows(A.board[compareState.kind], B.board[compareState.kind]);
+    const s = compareSummary(rows);
+    const nameA = esc(A.short), nameB = esc(B.short);
+    const top3 = (p) => p.board[compareState.kind].slice(0, 3).map((e) => esc(e.t)).join(", ") || "nothing yet";
+    const summary = s.shared
+      ? `${s.shared} ranked by both · average gap ${fmt(s.avgGap)} place${s.avgGap === 1 ? "" : "s"} · ${s.far} ${FAR_GAP}+ apart`
+      : "No titles ranked by both yet";
+    body = `<p class="cmpsum">${summary}${s.onlyA || s.onlyB ? ` · only ${nameA}: ${s.onlyA} · only ${nameB}: ${s.onlyB}` : ""}</p>
+      <p class="cmpsum">Top 3 · ${nameA}: ${top3(A)} · ${nameB}: ${top3(B)}</p>
+      ${s.splits.length ? `<p class="cmpsum">Biggest splits · ${s.splits.map((r) => `${esc(r.t)} (#${r.a.rank} vs #${r.b.rank})`).join(" · ")}</p>` : ""}
+      <div class="cmprow cmphead"><span class="cmpname">${nameA}</span><span class="title"></span><span class="cmpname">${nameB}</span><span class="cmpgap">Gap</span></div>
+      ${rows.length ? rows.map((r) => cmpRow(r, A.short, B.short)).join("") : `<p class="fineprint">Neither has ranked any ${compareState.kind} yet.</p>`}
+      <p class="fineprint">Sorted by ${nameA}'s ranking; titles only ${nameB} ranked follow. Highlighted rows are ${FAR_GAP}+ places apart.
+        Read-only: only your own board changes, on the Rankings tab.</p>`;
+  }
+
+  const friends = people.filter((p) => p.friend);
+  const canShare = mine.movies.length || mine.shows.length;
+  const p = compareState.pending;
+  $("#view").innerHTML = `
+    <div class="panel cmppanel">
+      <h2>Compare <span class="note">two boards side by side</span></h2>
+      <div class="cmppick">${pick("a", compareState.a)}<span class="vs">vs</span>${B ? pick("b", compareState.b) : ""}</div>
+      <div class="vsswitch"><span class="seg">${["movies", "shows"].map((k) =>
+        `<button class="segbtn${k === compareState.kind ? " active" : ""}" data-kind="${k}" aria-pressed="${k === compareState.kind}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("")}</span></div>
+      ${body}
+    </div>
+    <div class="grid-2 section-gap cmpshare">
+      <div class="panel">
+        <h2>Share my ranking</h2>
+        ${canShare ? `<p class="fineprint">A link with your movie and show rankings as they are right now. Whoever opens it can add it to their Compare tab; it doesn't update itself.</p>
+          <button class="cmpbtn" id="cmp-copy">Copy share link</button>
+          <textarea id="cmp-link" class="cmptext" readonly rows="2" aria-label="Your share link" hidden></textarea>`
+        : `<p class="fineprint">Rank something on the Rankings tab first${account ? "" : " (sign in so it's saved under your name)"}.</p>`}
+      </div>
+      <div class="panel">
+        <h2>Add someone's ranking</h2>
+        ${p ? `<p class="fineprint">Someone shared their ranking with you. Check the name and add it.</p>` : ""}
+        <textarea id="cmp-paste" class="cmptext" rows="2" maxlength="${SHARE_MAX}" placeholder="paste a share link or code"
+          aria-label="Share link or code">${esc(p?.text ?? "")}</textarea>
+        <div class="cmpadd">
+          <input id="cmp-name" maxlength="24" placeholder="name" aria-label="Name for this ranking" spellcheck="false" value="${esc(p?.name ?? "")}">
+          <button class="cmpbtn" id="cmp-add">Add</button>
+        </div>
+        <p class="fineprint" id="cmp-msg" role="status">${esc(compareState.msg)}</p>
+        ${friends.length ? `<ul class="cmpfriends">${friends.map((f) => `<li><span>${esc(f.label)}</span>
+          <button class="cmpbtn small" data-remove="${esc(f.friend)}">Remove</button></li>`).join("")}</ul>` : ""}
+        <p class="fineprint">Saved in this browser as a read-only snapshot. Paste a newer link with the same name to refresh it.</p>
+      </div>
+    </div>`;
+  compareState.msg = "";
+
+  const view = $("#view");
+  view.querySelectorAll("select[data-side]").forEach((sel) => sel.addEventListener("change", () => {
+    compareState[sel.dataset.side] = sel.value;
+    if (compareState.a === compareState.b) compareState[sel.dataset.side === "a" ? "b" : "a"] = null;
+    renderCompare();
+  }));
+  view.querySelectorAll("[data-kind]").forEach((btn) =>
+    btn.addEventListener("click", () => { compareState.kind = btn.dataset.kind; renderCompare(); }));
+  view.querySelectorAll("[data-remove]").forEach((btn) => btn.addEventListener("click", () => {
+    removeFriend(store, btn.dataset.remove);
+    compareState.msg = `Removed ${btn.dataset.remove}'s snapshot.`;
+    renderCompare();
+  }));
+  $("#cmp-copy")?.addEventListener("click", async () => {
+    const link = `${location.origin}${location.pathname}#add=${shareCode(account ?? "", mine, new Date().toLocaleDateString("en-CA"))}`;
+    const box = $("#cmp-link");
+    box.value = link;
+    box.hidden = false;
+    try { await navigator.clipboard.writeText(link); $("#cmp-copy").textContent = "Copied ✓"; }
+    catch { box.select(); $("#cmp-copy").textContent = "Copy the link below"; }
+  });
+  const paste = $("#cmp-paste"), nameIn = $("#cmp-name");
+  paste.addEventListener("input", () => {
+    const got = parseShareCode(paste.value);
+    if (got?.name && !nameIn.value.trim()) nameIn.value = got.name;
+  });
+  $("#cmp-add").addEventListener("click", () => {
+    const got = parseShareCode(paste.value);
+    const name = nameIn.value.trim() || got?.name || "";
+    const say = (m) => { $("#cmp-msg").textContent = m; };
+    if (!got) return say("That doesn't read as a Marvel Ranked share link.");
+    if (!VALID_USER.test(name)) return say("Give it a name: letters, numbers, spaces, - and _.");
+    if (account && name.toLowerCase() === account.trim().toLowerCase())
+      return say("That's your own name. Your board can't be replaced from a link; use another name.");
+    saveFriend(store, { ...got, name });
+    compareState.pending = null;
+    compareState.b = `friend:${name.toLowerCase()}`;
+    if (compareState.a === compareState.b) compareState.a = "me";
+    compareState.msg = `Saved ${name}'s ranking${got.date ? ` from ${got.date}` : ""}. It's a snapshot: paste a newer link to refresh it.`;
+    renderCompare();
+  });
+}
+
 const views = {
   rankings: renderRankings, phases: renderPhases,
   vs: () => renderVsSource(vsSource),
@@ -2081,6 +2333,7 @@ const views = {
   villains: renderVillains,
   legacy: renderLegacy,
   upcoming: renderUpcoming,
+  compare: renderCompare,
 };
 
 let currentView = "rankings";
@@ -2202,7 +2455,15 @@ renderAccount();
 
 // Opens the tab a #<view> hash names; false when it names none (or Rankings).
 function openFromHash() {
-  const view = location.hash.slice(1);
+  let view = location.hash.slice(1);
+  // A share link (#add=<code>) fills in the Compare tab's add form; nothing saves until "Add" is pressed.
+  if (view.startsWith("add=")) {
+    const got = parseShareCode(location.hash);
+    compareState.pending = { text: location.hash.slice(1), name: got?.name ?? "" };
+    if (!got) compareState.msg = "That link doesn't read as a Marvel Ranked share link.";
+    history.replaceState(null, "", "#compare");
+    view = "compare";
+  }
   if (view === "rankings" || !Object.hasOwn(views, view)) return false;
   showcase = false; // a tab link skips the showcase, like "Make your own"
   renderDemoBanner();
