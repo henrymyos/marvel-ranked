@@ -75,15 +75,22 @@ const boardKeys = (name) => {
 const CLAIMED_KEY = "marvelRankedSharedClaimed";
 function claimSharedBoard(store, name) {
   if (!name || store.getItem(CLAIMED_KEY) !== null) return;
-  store.setItem(CLAIMED_KEY, name);
   const own = boardKeys(name);
-  if (own.some((k) => store.getItem(k) !== null)) return;
-  boardKeys(null).forEach((k, i) => {
-    const v = store.getItem(k);
-    if (v !== null) store.setItem(own[i], v);
-  });
+  if (!own.some((k) => store.getItem(k) !== null)) {
+    try {
+      boardKeys(null).forEach((k, i) => {
+        const v = store.getItem(k);
+        if (v !== null) store.setItem(own[i], v);
+      });
+    } catch (e) {
+      own.forEach((k) => store.removeItem(k)); // a half copy would block the retry
+      throw e;
+    }
+  }
+  // Flag last: a copy that fails (storage full) leaves the claim for the next visit.
+  store.setItem(CLAIMED_KEY, name);
 }
-claimSharedBoard(store, account);
+try { claimSharedBoard(store, account); } catch {} // full storage must not stop the app booting
 const [EDITS_KEY, GUESS_KEY] = boardKeys(account);
 store.removeItem("marvelRankedEdits");
 store.removeItem("marvelRankedGuesses");
