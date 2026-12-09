@@ -32,7 +32,7 @@ node scripts/fetch-characters.mjs            # characters.js + art/characters/
 
 Each tab has its own link: `#xmen`, `#upcoming`, … (the tab names in `index.html`); a link to a tab skips the first-visit showcase.
 
-Rankings live only on the site: each browser keeps its own board in localStorage (no server, no sync). Signing in as "Henry" on a browser with nothing saved starts from `HENRY` in `data.js`. The Google Sheet sync was retired on 2026-11-30.
+Rankings live only on the site: each browser keeps its boards in localStorage (no server, no sync), one board per signed-in name (`marvelRankedEdits.v2:<name>`, `marvelRankedGuesses.v2:<name>`) plus the signed-out board on the plain keys, so one name never changes another's. Before 2026-12-09 all names in a browser shared the plain keys; the first name signed in after that keeps a copy of that board, later names start empty. Signing in as "Henry" with nothing saved under that name starts from `HENRY` in `data.js`. The Google Sheet sync was retired on 2026-11-30.
 
 ## Tests
 
