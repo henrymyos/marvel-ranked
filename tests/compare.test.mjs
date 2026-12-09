@@ -177,3 +177,34 @@ test("signing in as another name never changes Henry's board", () => {
   C.claimSharedBoard(fresh, "James");
   assert.equal(fresh.getItem("marvelRankedEdits.v2:henry"), "H");
 });
+
+// Minimal DOM: each render rebuilds the form from innerHTML, like a browser does.
+test("re-rendering keeps what was typed in the add form, and Add clears it", () => {
+  const els = {};
+  const el = (value = "") => ({ value, textContent: "", h: {}, addEventListener(t, f) { this.h[t] = f; }, querySelectorAll: () => [] });
+  const unesc = (s) => s.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(n));
+  els["#view"] = { querySelectorAll: () => [], get innerHTML() { return this.html; }, set innerHTML(html) {
+    this.html = html;
+    for (const id of ["cmp-add", "cmp-msg"]) els[`#${id}`] = el();
+    els["#cmp-paste"] = el(unesc(html.match(/id="cmp-paste"[^>]*>([^<]*)<\/textarea>/)[1]));
+    els["#cmp-name"] = el(unesc(html.match(/id="cmp-name"[^>]*value="([^"]*)"/)[1]));
+  } };
+  const r = vm.createContext({ TextEncoder, TextDecoder, btoa, atob, $: (s) => els[s], store: memStore(),
+    account: null, demoMode: false, movies: [], shows: [], ratingColor: () => ({}), location: {}, navigator: {} });
+  vm.runInContext(read("data.js"), r);
+  vm.runInContext(`${helpers}${section}; Object.assign(globalThis, { renderCompare, compareState });`, r);
+  const type = (id, v, ev = "input") => { els[id].value = v; els[id].h[ev]?.(); };
+  const form = () => [els["#cmp-paste"].value, els["#cmp-name"].value];
+
+  r.compareState.pending = { text: "add=old-link", name: "Old", shared: true };
+  r.renderCompare();
+  type("#cmp-paste", "my <edit>"); type("#cmp-name", "Zed");
+  r.renderCompare(); // what switching a select or Movies/Shows does
+  assert.deepEqual(form(), ["my <edit>", "Zed"]);
+
+  type("#cmp-paste", C.shareCode("James", henry, "2026-12-09")); type("#cmp-name", "James");
+  els["#cmp-add"].h.click();
+  assert.deepEqual(form(), ["", ""]);
+  r.renderCompare();
+  assert.deepEqual(form(), ["", ""]);
+});
