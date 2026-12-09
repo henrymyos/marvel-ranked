@@ -47,11 +47,44 @@ let unrankedMovies = byRelease([...MOVIE_META.values()]);
 const shows = [];
 let unwatchedShows = byRelease([...SHOW_META.values(), ...UNWATCHED_META.values()]);
 
-// Edits live in this browser only (there is no server copy).
-// The ".v2" keys date from the accounts era: v1 caches were written back
-// when the site was single-user, so a device that visited before accounts
-// existed would otherwise show those rankings to a signed-out visitor.
-const EDITS_KEY = "marvelRankedEdits.v2";
+// Accounts are just a username kept in this browser — no password and no
+// server. Signing in as "Henry" with nothing saved under that name yet
+// starts from Henry's rankings, which ship in data.js (HENRY); edits after
+// that stay in this browser.
+const USER_KEY = "marvelRankedUser";
+let account = null;
+try { account = store.getItem(USER_KEY) || null; } catch {}
+const VALID_USER = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,23}$/;
+if (account && !VALID_USER.test(account)) account = null;
+store.removeItem("marvelRankedOwnerSecret"); // left over from the sheet sync's owner box
+
+// Edits live in this browser only (there is no server copy), one board per
+// name: two names signed in on one browser must never share or overwrite a
+// board. Signed out uses the plain keys. The ".v2" keys date from the
+// accounts era: v1 caches were written back when the site was single-user,
+// so a device that visited before accounts existed would otherwise show
+// those rankings to a signed-out visitor.
+const boardKeys = (name) => {
+  const s = name ? `:${name.trim().toLowerCase()}` : "";
+  return [`marvelRankedEdits.v2${s}`, `marvelRankedGuesses.v2${s}`];
+};
+
+// Until 2026-12-09 every name in a browser shared the plain keys. The first
+// name signed in after that keeps the shared board (a copy: the plain keys
+// stay as the signed-out board); every later name starts empty.
+const CLAIMED_KEY = "marvelRankedSharedClaimed";
+function claimSharedBoard(store, name) {
+  if (!name || store.getItem(CLAIMED_KEY) !== null) return;
+  store.setItem(CLAIMED_KEY, name);
+  const own = boardKeys(name);
+  if (own.some((k) => store.getItem(k) !== null)) return;
+  boardKeys(null).forEach((k, i) => {
+    const v = store.getItem(k);
+    if (v !== null) store.setItem(own[i], v);
+  });
+}
+claimSharedBoard(store, account);
+const [EDITS_KEY, GUESS_KEY] = boardKeys(account);
 store.removeItem("marvelRankedEdits");
 store.removeItem("marvelRankedGuesses");
 
@@ -123,7 +156,6 @@ function applyPack(saved) {
 // "Season" (plus known series) count as shows; everything else is a movie.
 // Loaded before the cached edits: applyPack reads the legacy store to decide
 // which legacy seasons belong in the pool.
-const GUESS_KEY = "marvelRankedGuesses.v2";
 let guesses = {};
 // Guesses come from localStorage (or an old sheet-sync cache) and title
 // guesses render as HTML, so keep only the shapes the site writes:
@@ -148,17 +180,6 @@ legacyPromoted = guesses[LEGACY_STORE] ?? {};
 (function loadEdits() {
   try { applyPack(JSON.parse(store.getItem(EDITS_KEY))); } catch {}
 })();
-
-// Accounts are just a username kept in this browser — no password and no
-// server: every browser keeps its own board. Signing in as "Henry" on a
-// browser with nothing saved yet starts from Henry's rankings, which ship
-// in data.js (HENRY); edits after that stay in this browser.
-const USER_KEY = "marvelRankedUser";
-let account = null;
-try { account = store.getItem(USER_KEY) || null; } catch {}
-const VALID_USER = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,23}$/;
-if (account && !VALID_USER.test(account)) account = null;
-store.removeItem("marvelRankedOwnerSecret"); // left over from the sheet sync's owner box
 
 if (account?.trim().toLowerCase() === "henry" && store.getItem(EDITS_KEY) === null) {
   // Guesses first: they carry the legacy store, which applyPack reads.
@@ -2133,9 +2154,9 @@ function fillHero() {
 fillHero();
 addEventListener("resize", fillHero);
 
-// Account chip in the header. Signing in (or out) reloads: Henry's starting
-// pack keys off the account at boot. Signing out only forgets the name: the
-// board in this browser is its only copy, so it stays.
+// Account chip in the header. Signing in (or out) reloads: the board's
+// storage keys (and Henry's starting pack) key off the account at boot.
+// Signing out only forgets the name: that name's board stays in this browser.
 const accountBox = $("#account");
 
 function showSignin() {
@@ -2158,10 +2179,10 @@ function showSignin() {
 function renderAccount() {
   if (!accountBox) return;
   if (account) {
-    accountBox.innerHTML = `<span class="who" title="rankings save in this browser">${account}</span>
-      <button id="signout" title="forget the name; the rankings stay in this browser">sign out</button>`;
+    accountBox.innerHTML = `<span class="who" title="rankings save in this browser, separately for each name">${account}</span>
+      <button id="signout" title="forget the name; its rankings stay saved under it in this browser">sign out</button>`;
   } else {
-    accountBox.innerHTML = `<button id="signin" title="a username is all it takes — rankings save in this browser">Sign in</button>`;
+    accountBox.innerHTML = `<button id="signin" title="a username is all it takes — each name keeps its own rankings in this browser">Sign in</button>`;
     $("#signin").addEventListener("click", showSignin);
     return;
   }
