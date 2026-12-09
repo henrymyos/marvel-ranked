@@ -11,6 +11,8 @@ const RELEASES = [
   { title: "Your Friendly Neighborhood Spider-Man Season 2", type: "show", date: "2027-01-13" },
   // Filmed, in post; Marvel says 2027 (NYCC Oct 2026). "March 2027" is press guesswork, not official.
   { title: "Daredevil: Born Again Season 3", type: "show", date: "2027" },
+  // Brad Winderbaum (Marvel TV/Animation head) to Collider, Aug 2026: "Season 3 is going to come out next year". No exact date yet.
+  { title: "X-Men '97 Season 3", type: "show", date: "2027" },
   // Marvel Animation NYCC Oct 2026: Halloween specials, one a year.
   { title: "Marvel Zombies: The Winter Soldier", type: "show", date: "2027-10" },
   // Disney date (moved from May 7 2027 in 2025); Wikipedia MCU films list, Nov 2026.
@@ -24,7 +26,6 @@ const RELEASES = [
   { title: "Marvel Zombies: The Fist of Khonshu", type: "show", date: "2028-10" },
   { title: "Marvel Zombies: The Last Guardian", type: "show", date: "2029-10" },
   // Announced or in development, no date yet.
-  { title: "X-Men '97 Season 3", type: "show", date: null },
   { title: "Shang Chi 2", type: "movie", date: null },
   { title: "Nova", type: "movie", date: null },
   // On the Coming up list; no Marvel release date announced.
