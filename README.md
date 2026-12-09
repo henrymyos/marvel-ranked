@@ -34,6 +34,8 @@ Each tab has its own link: `#xmen`, `#upcoming`, … (the tab names in `index.ht
 
 Rankings live only on the site: each browser keeps its boards in localStorage (no server, no sync), one board per signed-in name (`marvelRankedEdits.v2:<name>`, `marvelRankedGuesses.v2:<name>`) plus the signed-out board on the plain keys, so one name never changes another's. Before 2026-12-09 all names in a browser shared the plain keys; the first name signed in after that keeps a copy of that board, later names start empty. Signing in as "Henry" with nothing saved under that name starts from `HENRY` in `data.js`. The Google Sheet sync was retired on 2026-11-30.
 
+The Compare tab (`#compare`) puts two boards side by side, read-only: your own, the other names signed in on this browser, Henry's published list (`HENRY`), and snapshots added from a share link. "Copy share link" encodes your movie and show rankings (not guesses or roster orders) in the link's `#add=` hash; opening it fills the add form, and "Add" saves a dated snapshot in `marvelRankedFriends.v1`. Snapshots never update on their own: paste a newer link with the same name to refresh one. Pasted codes are size-capped and only known titles with 0–10 ratings are kept; Compare never writes any board (`tests/compare.test.mjs`).
+
 ## Tests
 
 ```sh
