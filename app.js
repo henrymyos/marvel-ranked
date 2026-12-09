@@ -2266,7 +2266,7 @@ function renderCompare() {
       </div>
       <div class="panel">
         <h2>Add someone's ranking</h2>
-        ${p ? `<p class="fineprint">Someone shared their ranking with you. Check the name and add it.</p>` : ""}
+        ${p?.shared ? `<p class="fineprint">Someone shared their ranking with you. Check the name and add it.</p>` : ""}
         <textarea id="cmp-paste" class="cmptext" rows="2" maxlength="${SHARE_MAX}" placeholder="paste a share link or code"
           aria-label="Share link or code">${esc(p?.text ?? "")}</textarea>
         <div class="cmpadd">
@@ -2303,10 +2303,14 @@ function renderCompare() {
     catch { box.select(); $("#cmp-copy").textContent = "Copy the link below"; }
   });
   const paste = $("#cmp-paste"), nameIn = $("#cmp-name");
+  // Re-renders (a select, Movies/Shows) rebuild the form from pending, so edits go there too.
+  const keep = () => { compareState.pending = { ...compareState.pending, text: paste.value, name: nameIn.value }; };
   paste.addEventListener("input", () => {
     const got = parseShareCode(paste.value);
     if (got?.name && !nameIn.value.trim()) nameIn.value = got.name;
+    keep();
   });
+  nameIn.addEventListener("input", keep);
   $("#cmp-add").addEventListener("click", () => {
     const got = parseShareCode(paste.value);
     const name = nameIn.value.trim() || got?.name || "";
@@ -2459,7 +2463,7 @@ function openFromHash() {
   // A share link (#add=<code>) fills in the Compare tab's add form; nothing saves until "Add" is pressed.
   if (view.startsWith("add=")) {
     const got = parseShareCode(location.hash);
-    compareState.pending = { text: location.hash.slice(1), name: got?.name ?? "" };
+    compareState.pending = { text: location.hash.slice(1), name: got?.name ?? "", shared: true };
     if (!got) compareState.msg = "That link doesn't read as a Marvel Ranked share link.";
     history.replaceState(null, "", "#compare");
     view = "compare";
