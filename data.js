@@ -452,6 +452,23 @@ const HENRY = {
     ],
     "__legacy": {
       "Daredevil Season 1": 10
-    }
+    },
+    // X-Men order (tab added 2026-12-02), from his Chrome board of 2026-12-09.
+    "__xmen": [
+      "Logan",
+      "X-Men: Days of Future Past",
+      "X2: X-Men United",
+      "X-Men: First Class",
+      "X-Men (2000)",
+      "Deadpool and Wolverine",
+      "Deadpool",
+      "The Wolverine",
+      "X-Men: The Last Stand",
+      "X-Men: Apocalypse",
+      "X-Men Origins: Wolverine",
+      "Deadpool 2",
+      "Dark Phoenix",
+      "The New Mutants"
+    ]
   },
 };

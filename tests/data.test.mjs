@@ -50,6 +50,13 @@ test("HENRY is a pack the site accepts", () => {
   assert.deepEqual(dupes([...d.HENRY.shows.map((e) => e.t), ...d.HENRY.unwatched.filter((t) => showTitles.has(t))]), []);
 });
 
+// The X-Men tab drops unknown keys; every saved title must be one of app.js's XMEN_MOVIES.
+test("HENRY's X-Men order lists each X-Men film once", () => {
+  const known = [...read("app.js").matchAll(/^  \["([^"]+)", \d{4}, "/gm)].map((m) => m[1]);
+  assert.equal(known.length, 14);
+  assert.deepEqual([...d.HENRY.guesses.__xmen].sort(), [...known].sort());
+});
+
 test("every movie has IMDb and Rotten Tomatoes numbers", () => {
   for (const t of titles(d.MOVIES)) {
     assert.ok(d.IMDB[t], `${t} missing from imdb.js`);
