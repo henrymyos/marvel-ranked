@@ -208,3 +208,7 @@ test("re-rendering keeps what was typed in the add form, and Add clears it", () 
   r.renderCompare();
   assert.deepEqual(form(), ["", ""]);
 });
+
+test("each Remove button names the snapshot it removes (screen readers hear more than 'Remove')", () => {
+  assert.match(app, /data-remove="\$\{esc\(f\.friend\)\}" aria-label="Remove \$\{esc\(f\.label\)\}"/);
+});

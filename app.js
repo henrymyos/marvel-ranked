@@ -2275,7 +2275,7 @@ function renderCompare() {
         </div>
         <p class="fineprint" id="cmp-msg" role="status">${esc(compareState.msg)}</p>
         ${friends.length ? `<ul class="cmpfriends">${friends.map((f) => `<li><span>${esc(f.label)}</span>
-          <button class="cmpbtn small" data-remove="${esc(f.friend)}">Remove</button></li>`).join("")}</ul>` : ""}
+          <button class="cmpbtn small" data-remove="${esc(f.friend)}" aria-label="Remove ${esc(f.label)}">Remove</button></li>`).join("")}</ul>` : ""}
         <p class="fineprint">Saved in this browser as a read-only snapshot. Paste a newer link with the same name to refresh it.</p>
       </div>
     </div>`;
