@@ -38,8 +38,8 @@ function boot(storeInit = {}, { memory = false } = {}) {
 
 test("this tab's own saves never make it reload", () => {
   const { ctx, fire } = boot({ marvelRankedUser: "Henry" });
-  ctx.persist("marvelRankedEdits.v2:henry", '{"movies":[]}');
-  ctx.persist("marvelRankedGuesses.v2:henry", "{}");
+  ctx.persist(["marvelRankedEdits.v2:henry", '{"movies":[]}']);
+  ctx.persist(["marvelRankedGuesses.v2:henry", "{}"]);
   ["storage", "pageshow", "visibilitychange"].forEach(fire);
   assert.equal(ctx.reloads, 0);
   assert.deepEqual([...ctx.statuses], ["saved", "saved"]);
@@ -67,12 +67,37 @@ test("signing in or out in another tab reloads; another name's board does not", 
 test("a refused write says so instead of throwing", () => {
   const { ctx } = boot();
   ctx.store.setItem = () => { throw new Error("QuotaExceededError"); };
-  assert.doesNotThrow(() => ctx.persist("marvelRankedEdits.v2:henry", "x"));
+  assert.doesNotThrow(() => ctx.persist(["marvelRankedEdits.v2:henry", "x"]));
   assert.deepEqual([...ctx.statuses], ["failed"]);
 });
 
 test("memory-only storage reports blocked, not saved", () => {
   const { ctx } = boot({}, { memory: true });
-  ctx.persist("marvelRankedEdits.v2:henry", "x");
+  ctx.persist(["marvelRankedEdits.v2:henry", "x"]);
   assert.deepEqual([...ctx.statuses], ["blocked"]);
+});
+
+test("a save whose second write fails says failed, not Saved", () => {
+  const { ctx, m } = boot();
+  const set = ctx.store.setItem;
+  ctx.store.setItem = (k, v) => {
+    if (k === "marvelRankedGuesses.v2:henry") throw new Error("QuotaExceededError");
+    set(k, v);
+  };
+  ctx.persist(["marvelRankedEdits.v2:henry", "board"], ["marvelRankedGuesses.v2:henry", "big"]);
+  assert.deepEqual([...ctx.statuses], ["failed"]);
+  // the write that did stick is this tab's own, so it must not trigger a reload
+  ctx.store.setItem = set;
+  ctx.persist(["marvelRankedGuesses.v2:henry", "{}"]);
+  assert.equal(ctx.reloads, 0);
+  assert.equal(m.get("marvelRankedEdits.v2:henry"), "board");
+});
+
+test("a save racing another tab's unhandled write reloads instead of overwriting", () => {
+  const { ctx, m } = boot({ marvelRankedUser: "Henry", "marvelRankedEdits.v2:henry": "old" });
+  m.set("marvelRankedEdits.v2:henry", "newer, from another tab"); // its storage event hasn't run yet
+  ctx.persist(["marvelRankedGuesses.v2:henry", "{}"]);
+  assert.equal(ctx.reloads, 1);
+  assert.equal(m.get("marvelRankedEdits.v2:henry"), "newer, from another tab");
+  assert.equal(m.has("marvelRankedGuesses.v2:henry"), false);
 });
