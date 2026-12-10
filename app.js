@@ -10,6 +10,7 @@ const store = (() => {
   } catch {
     const m = new Map();
     return {
+      memory: true, // saveStatus says edits won't survive a reload
       getItem: (k) => (m.has(k) ? m.get(k) : null),
       setItem: (k, v) => void m.set(k, String(v)),
       removeItem: (k) => void m.delete(k),
@@ -94,6 +95,33 @@ try { claimSharedBoard(store, account); } catch {} // full storage must not stop
 const [EDITS_KEY, GUESS_KEY] = boardKeys(account);
 store.removeItem("marvelRankedEdits");
 store.removeItem("marvelRankedGuesses");
+
+// Saving writes this tab's whole board, so a tab still showing an older copy
+// (left open while another tab, or another sign-in, changed it) would quietly
+// undo those edits on its next drag. Reload whenever storage stops matching
+// what this tab last loaded or saved; suspended phone tabs miss "storage"
+// events, so check again whenever the page comes back into view.
+const boardSnapshot = () => [USER_KEY, EDITS_KEY, GUESS_KEY].map((k) => store.getItem(k)).join("\n");
+let lastSeen = boardSnapshot();
+function reloadIfStale() {
+  if (boardSnapshot() !== lastSeen) location.reload();
+}
+addEventListener("storage", reloadIfStale);
+addEventListener("pageshow", reloadIfStale);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) reloadIfStale(); });
+// Asks the browser not to clear the board under storage pressure; a refusal changes nothing.
+navigator.storage?.persist?.().catch(() => {});
+
+// Every board write goes through here so the header can say whether it stuck.
+function persist(key, value) {
+  try {
+    store.setItem(key, value);
+    lastSeen = boardSnapshot();
+    saveStatus(store.memory ? "blocked" : "saved");
+  } catch {
+    saveStatus("failed"); // storage full or refused: the edit lives only until this tab closes
+  }
+}
 
 // Promoted legacy seasons ride in the guesses store: title -> rating, or
 // null while the season is still in the pool. A pack's unwatched list
@@ -275,8 +303,8 @@ function saveEdits() {
   else delete guesses[LEGACY_STORE];
   // The store lives in the guesses, so this save has to leave their local
   // copy in step — otherwise a promoted season's rating is only in the pack.
-  store.setItem(GUESS_KEY, JSON.stringify(guesses));
-  store.setItem(EDITS_KEY, JSON.stringify({
+  persist(GUESS_KEY, JSON.stringify(guesses));
+  persist(EDITS_KEY, JSON.stringify({
     movies: pack(movies), shows: pack(shows), unwatched: [...unwatchedShows, ...unrankedMovies],
   }));
 }
@@ -284,7 +312,7 @@ function saveEdits() {
 // Guesses save on their own so a guess never writes a rankings pack (that
 // would flag the browser as edited).
 function pushGuesses() {
-  store.setItem(GUESS_KEY, JSON.stringify(guesses));
+  persist(GUESS_KEY, JSON.stringify(guesses));
 }
 
 // One-level undo: every change snapshots the state it replaced and offers
@@ -334,7 +362,7 @@ function performUndo() {
   guesses = undoState.guesses;
   legacyPromoted = guesses[LEGACY_STORE] ?? {};
   applyPack(undoState);
-  store.setItem(GUESS_KEY, JSON.stringify(guesses));
+  persist(GUESS_KEY, JSON.stringify(guesses));
   dismissUndo();
   if (packChanged) saveEdits();
   else pushGuesses();
@@ -2440,17 +2468,35 @@ function showSignin() {
   });
 }
 
+// Save status beside the account chip: a brief "Saved" after each edit, or a
+// warning that stays up when this browser won't keep the board.
+const SAVE_TEXT = {
+  saved: "✓ Saved",
+  blocked: "⚠ Not saved: this browser blocks storage",
+  failed: "⚠ Not saved: storage full or blocked",
+};
+let saveTimer = null;
+function saveStatus(state) {
+  const el = $("#savestate");
+  if (!el) return;
+  el.textContent = SAVE_TEXT[state] ?? "";
+  el.className = `savestate${state === "saved" ? "" : " bad"}`;
+  clearTimeout(saveTimer);
+  if (state === "saved") saveTimer = setTimeout(() => { el.textContent = ""; }, 2500);
+}
+
 function renderAccount() {
   if (!accountBox) return;
+  const status = `<span id="savestate" class="savestate" role="status" aria-live="polite"></span>`;
   if (account) {
-    accountBox.innerHTML = `<span class="who" title="rankings save in this browser, separately for each name">${account}</span>
+    accountBox.innerHTML = `${status}<span class="who" title="rankings save in this browser, separately for each name">Signed in as <strong>${account}</strong></span>
       <button id="signout" title="forget the name; its rankings stay saved under it in this browser">sign out</button>`;
   } else {
-    accountBox.innerHTML = `<button id="signin" title="a username is all it takes — each name keeps its own rankings in this browser">Sign in</button>`;
+    accountBox.innerHTML = `${status}<button id="signin" title="a username is all it takes — each name keeps its own rankings in this browser">Sign in</button>`;
     $("#signin").addEventListener("click", showSignin);
-    return;
   }
-  $("#signout").addEventListener("click", () => {
+  if (store.memory) saveStatus("blocked");
+  $("#signout")?.addEventListener("click", () => {
     store.removeItem(USER_KEY);
     location.reload();
   });
