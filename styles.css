@@ -81,7 +81,7 @@ header.site h1 {
   position: absolute; top: 10px; right: 12px; z-index: 2;
   display: flex; gap: 6px; align-items: center;
 }
-.account button, .account .who, .account input {
+.account button, .account .who, .account input, .account .savestate {
   font: 600 12px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
   border-radius: 999px; padding: 4px 12px;
   background: rgba(0, 0, 0, 0.55); border: 1px solid var(--border);
@@ -95,6 +95,9 @@ header.site h1 {
 }
 .account button:hover { color: var(--text-primary); border-color: rgba(255, 255, 255, 0.3); }
 .account .who { color: var(--text-primary); }
+.account .savestate { color: #7ee2a8; }
+.account .savestate:empty { display: none; }
+.account .savestate.bad { color: #ffb4a8; }
 .account form { display: flex; gap: 6px; align-items: center; }
 .account input { color: var(--text-primary); width: 140px; outline: none; font-weight: 400; }
 .account input:focus { border-color: rgba(255, 255, 255, 0.35); }
