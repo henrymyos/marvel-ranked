@@ -112,15 +112,19 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) relo
 // Asks the browser not to clear the board under storage pressure; a refusal changes nothing.
 navigator.storage?.persist?.().catch(() => {});
 
-// Every board write goes through here so the header can say whether it stuck.
-function persist(key, value) {
+// Every board write goes through here, all keys of one save in one call, so
+// the header says "Saved" only if every write stuck. A board that changed
+// since this tab last loaded or saved (another tab's write whose "storage"
+// event hasn't run yet) reloads instead of being overwritten.
+function persist(...entries) {
+  if (boardSnapshot() !== lastSeen) return location.reload();
   try {
-    store.setItem(key, value);
-    lastSeen = boardSnapshot();
+    entries.forEach(([key, value]) => store.setItem(key, value));
     saveStatus(store.memory ? "blocked" : "saved");
   } catch {
     saveStatus("failed"); // storage full or refused: the edit lives only until this tab closes
   }
+  lastSeen = boardSnapshot(); // only this tab's writes since the check above
 }
 
 // Promoted legacy seasons ride in the guesses store: title -> rating, or
@@ -303,16 +307,18 @@ function saveEdits() {
   else delete guesses[LEGACY_STORE];
   // The store lives in the guesses, so this save has to leave their local
   // copy in step — otherwise a promoted season's rating is only in the pack.
-  persist(GUESS_KEY, JSON.stringify(guesses));
-  persist(EDITS_KEY, JSON.stringify({
-    movies: pack(movies), shows: pack(shows), unwatched: [...unwatchedShows, ...unrankedMovies],
-  }));
+  persist(
+    [GUESS_KEY, JSON.stringify(guesses)],
+    [EDITS_KEY, JSON.stringify({
+      movies: pack(movies), shows: pack(shows), unwatched: [...unwatchedShows, ...unrankedMovies],
+    })],
+  );
 }
 
 // Guesses save on their own so a guess never writes a rankings pack (that
 // would flag the browser as edited).
 function pushGuesses() {
-  persist(GUESS_KEY, JSON.stringify(guesses));
+  persist([GUESS_KEY, JSON.stringify(guesses)]);
 }
 
 // One-level undo: every change snapshots the state it replaced and offers
@@ -362,7 +368,6 @@ function performUndo() {
   guesses = undoState.guesses;
   legacyPromoted = guesses[LEGACY_STORE] ?? {};
   applyPack(undoState);
-  persist(GUESS_KEY, JSON.stringify(guesses));
   dismissUndo();
   if (packChanged) saveEdits();
   else pushGuesses();
