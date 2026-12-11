@@ -31,3 +31,16 @@ test("every rating from 0 to 10 in 0.01 steps has at least 4.5:1 text contrast",
 test("whole ratings still use their palette stop unchanged", () => {
   for (let r = 0; r <= 10; r++) assert.equal(ratingColor(r), RATING_COLORS[r]);
 });
+
+test("poster placeholder initials (.noimg) keep AA contrast on the poster background", () => {
+  const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  const muted = css.match(/--text-muted:\s*(#[0-9a-f]{6})/i)[1];
+  const colors = [...css.matchAll(/\.noimg\s*\{([^}]*)\}/g)]
+    .map((m) => m[1].match(/(?:^|[\s;])color:\s*([^;]+);/)?.[1].trim())
+    .filter(Boolean);
+  assert.ok(colors.length >= 4);
+  for (const color of colors) {
+    const hex = color === "var(--text-muted)" ? muted : color;
+    assert.ok(contrast(hex, "#1c1c24") >= 4.5, `${color} on #1c1c24`);
+  }
+});
