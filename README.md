@@ -13,7 +13,7 @@ python3 -m http.server 8080    # then open http://localhost:8080
 | File | What it holds |
 |---|---|
 | `data.js` | Every title with phase, year and release order, the Coming up list, and Henry's rankings (`HENRY`), kept by hand |
-| `releases.js` | Release dates for the Upcoming tab, kept by hand (official dates only, `null` = TBA) |
+| `releases.js` | Release dates for the Upcoming tab, kept by hand (official dates only, `null` = TBA); a title past its exact date joins the unranked pool until moved into `data.js` |
 | `covers.js` | Title -> poster URL |
 | `imdb.js`, `rt.js` | IMDb ratings and Rotten Tomatoes scores per movie |
 | `characters.js` | Hero and villain rosters, portraits in `art/characters/` (96 px roster thumbs in `art/characters/96/`) |
