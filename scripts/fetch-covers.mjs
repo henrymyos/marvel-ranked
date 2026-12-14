@@ -90,6 +90,7 @@ const WIKI = {
   "X-Men '97 Season 1": "X-Men '97",
   "X-Men '97 Season 2": "X-Men '97",
   "Your Friendly Neighborhood Spider-Man": "Your Friendly Neighborhood Spider-Man",
+  "Your Friendly Neighborhood Spider-Man Season 2": "Your Friendly Neighborhood Spider-Man season 2",
   "VisionQuest": "VisionQuest",
   "Agents of SHIELD Season 1": "Agents of S.H.I.E.L.D. season 1",
   "Agents of SHIELD Season 2": "Agents of S.H.I.E.L.D. season 2",

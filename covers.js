@@ -20,6 +20,7 @@ const COVERS = {
   "X-Men '97 Season 2": "https://upload.wikimedia.org/wikipedia/en/d/d2/X-Men_%2797_season_2_poster.jpg",
   "Wonder Man": "art/wonder-man.webp",
   "Your Friendly Neighborhood Spider-Man": "https://allstarcomics.com.au/cdn/shop/files/STL373833_400x.jpg",
+  "Your Friendly Neighborhood Spider-Man Season 2": "https://upload.wikimedia.org/wikipedia/en/d/d8/Your_Friendly_Neighborhood_Spider-Man_season_2_poster.jpg",
   "Iron Man": "https://upload.wikimedia.org/wikipedia/en/0/02/Iron_Man_%282008_film%29_poster.jpg",
   "The Incredible Hulk": "https://upload.wikimedia.org/wikipedia/en/f/f0/The_Incredible_Hulk_%28film%29_poster.jpg",
   "Iron Man 2": "https://upload.wikimedia.org/wikipedia/en/e/ed/Iron_Man_2_poster.jpg",
