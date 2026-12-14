@@ -41,6 +41,7 @@ const WIKI = {
   "Thunderbolts*": "Thunderbolts*",
   "The Fantastic Four: First Steps": "The Fantastic Four: First Steps",
   "Spider-Man: Brand New Day": "Spider-Man: Brand New Day",
+  "Avengers: Doomsday": "Avengers: Doomsday",
   "Spider-Man": "Spider-Man (2002 film)",
   "Spider-Man 2": "Spider-Man 2",
   "Spider-Man 3": "Spider-Man 3",
