@@ -37,6 +37,17 @@ const UNWATCHED_META = new Map(UNWATCHED_SHOWS.map((u) => [u.title, { ...u, type
 // views where they belong rather than at the end.
 const LEGACY_META = new Map(LEGACY_SHOWS.map((s, i) =>
   [s.title, { ...s, type: "show", year: s.year ?? null, release: i - LEGACY_SHOWS.length }]));
+// Released today or earlier but not yet in data.js: unranked, after every listed title.
+{
+  const listed = [...MOVIE_META.values(), ...SHOW_META.values(), ...UNWATCHED_META.values()];
+  let next = Math.max(...listed.map((m) => m.release ?? 0)) + 1;
+  for (const r of releasedSince(new Set(listed.map((m) => m.title)), new Date().toLocaleDateString("en-CA"))) {
+    (r.type === "movie" ? MOVIE_META : UNWATCHED_META).set(r.title,
+      { title: r.title, type: r.type, phase: r.phase ?? null, year: Number(r.date.slice(0, 4)), release: next++ });
+  }
+}
+// UPCOMING minus anything that has joined the pools above.
+const comingUp = UPCOMING.filter((t) => !MOVIE_META.has(t) && !UNWATCHED_META.has(t));
 const ALL_SHOW_TITLES = new Set([...SHOW_META.keys(), ...UNWATCHED_META.keys(), ...LEGACY_META.keys()]);
 
 const byRelease = (metas) => [...metas]
@@ -747,15 +758,15 @@ function showcaseCell(item) {
 // all counted from the loaded lists, never made up.
 function showcaseSide() {
   const tile = (n, label) => `<div class="sc-stat"><span class="sc-num">${n}</span><span class="sc-label">${label}</span></div>`;
-  const soon = new Set(UPCOMING);
-  const next = upcomingReleases(UPCOMING, new Date().toLocaleDateString("en-CA"), isUpcomingShow)
+  const soon = new Set(comingUp);
+  const next = upcomingReleases(comingUp, new Date().toLocaleDateString("en-CA"), isUpcomingShow)
     .filter((r) => soon.has(r.title)).slice(0, 4).map((r) => r.title);
   return `<aside class="showcase-side" aria-label="By the numbers">
     <div class="sc-card">
       <p class="sc-head">By the numbers</p>
       <div class="sc-stats">
         ${tile(movies.length + shows.length, "Ranked")}${tile(unrankedMovies.length + unwatchedShows.length, "Waiting to rank")}
-        ${tile(movies.length + shows.length + unrankedMovies.length + unwatchedShows.length, "Out so far")}${tile(UPCOMING.length, "Coming up")}
+        ${tile(movies.length + shows.length + unrankedMovies.length + unwatchedShows.length, "Out so far")}${tile(comingUp.length, "Coming up")}
       </div>
       <button type="button" class="sc-link" id="showcase-stats">Stats &amp; phases →</button>
     </div>
@@ -798,8 +809,8 @@ function renderRankings() {
   if (showcase) return renderShowcase();
   closeGuessPop();
   const edited = store.getItem(EDITS_KEY) !== null;
-  const upMovies = UPCOMING.filter((t) => !isUpcomingShow(t));
-  const upShows = UPCOMING.filter(isUpcomingShow);
+  const upMovies = comingUp.filter((t) => !isUpcomingShow(t));
+  const upShows = comingUp.filter(isUpcomingShow);
   $("#view").innerHTML = `
     <div class="split">
       <div class="release-pane">

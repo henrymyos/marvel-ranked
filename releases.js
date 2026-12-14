@@ -3,10 +3,11 @@
 // date: "YYYY-MM-DD" exact, "YYYY-MM" or "YYYY" for an announced window,
 // null for TBA. Only official dates; a reported-but-unconfirmed month counts
 // as TBA within its year. Titles in UPCOMING (data.js) use the same exact
-// spelling so both lists match. Checked 2026-11-24.
+// spelling so both lists match. Optional phase: used if the title reaches its
+// date before data.js lists it (see releasedSince). Checked 2026-11-24.
 const RELEASES = [
   // Disney/Marvel date; first trailer (Jul 2026) kept it. Variety, Digital Trends, Jul 2026.
-  { title: "Avengers: Doomsday", type: "movie", date: "2026-12-18" },
+  { title: "Avengers: Doomsday", type: "movie", date: "2026-12-18", phase: 6 },
   // Marvel Television/Animation NYCC panel, Oct 8 2026 (Laughing Place). Moved from fall 2026.
   { title: "Your Friendly Neighborhood Spider-Man Season 2", type: "show", date: "2027-01-13" },
   // Filmed, in post; Marvel says 2027 (NYCC Oct 2026). "March 2027" is press guesswork, not official.
@@ -47,6 +48,15 @@ function upcomingReleases(titles, today, isShow) {
   return [...RELEASES, ...extra]
     .filter((r) => releaseKey(r.date) >= today)
     .sort((a, b) => releaseKey(a.date).localeCompare(releaseKey(b.date)));
+}
+
+// Exact-date releases that are out by today but not yet in data.js (known =
+// titles data.js lists). They join the unranked pools on release day, so a
+// new title is rankable without a same-day data.js edit; moving it into
+// MOVIES/UNWATCHED_SHOWS by hand (slot, cover) takes over. Oldest first.
+function releasedSince(known, today) {
+  return RELEASES.filter((r) => r.date?.length === 10 && r.date <= today && !known.has(r.title))
+    .sort((a, b) => a.date.localeCompare(b.date));
 }
 
 function releaseLabel(d) {

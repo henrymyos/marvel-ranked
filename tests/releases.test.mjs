@@ -7,8 +7,8 @@ import vm from "node:vm";
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 const ctx = vm.createContext({});
 vm.runInContext(read("data.js") + "\n" + read("releases.js") +
-  ";globalThis.r = { RELEASES, UPCOMING, upcomingReleases, releaseLabel, releaseCountdown };", ctx);
-const { RELEASES, UPCOMING, upcomingReleases, releaseLabel, releaseCountdown } = ctx.r;
+  ";globalThis.r = { RELEASES, UPCOMING, releasedSince, upcomingReleases, releaseLabel, releaseCountdown };", ctx);
+const { RELEASES, UPCOMING, releasedSince, upcomingReleases, releaseLabel, releaseCountdown } = ctx.r;
 const plain = (x) => JSON.parse(JSON.stringify(x));
 
 test("every release has a unique title, a type and a valid date or null", () => {
@@ -52,4 +52,13 @@ test("labels and countdowns", () => {
   assert.equal(releaseCountdown("2027-12-17", "2026-11-24"), "In 13 months");
   assert.equal(releaseCountdown("2027-10", "2026-11-24"), null);
   assert.equal(releaseCountdown(null, "2026-11-24"), null);
+});
+
+test("releasedSince: exact dates reached by today, not already in data.js, oldest first", () => {
+  const titles = (known, today) => releasedSince(new Set(known), today).map((r) => r.title);
+  assert.deepEqual(plain(titles([], "2026-12-17")), []);
+  assert.deepEqual(plain(titles([], "2026-12-18")), ["Avengers: Doomsday"]);
+  assert.deepEqual(plain(titles([], "2027-01-13")), ["Avengers: Doomsday", "Your Friendly Neighborhood Spider-Man Season 2"]);
+  // Hand-moved into data.js: data.js wins. Year/month windows never count.
+  assert.deepEqual(plain(titles(["Avengers: Doomsday"], "2027-12-31")), ["Your Friendly Neighborhood Spider-Man Season 2", "Avengers: Secret Wars"]);
 });
