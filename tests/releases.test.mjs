@@ -6,9 +6,9 @@ import vm from "node:vm";
 
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 const ctx = vm.createContext({});
-vm.runInContext(read("data.js") + "\n" + read("releases.js") +
-  ";globalThis.r = { RELEASES, UPCOMING, releasedSince, upcomingReleases, releaseLabel, releaseCountdown };", ctx);
-const { RELEASES, UPCOMING, releasedSince, upcomingReleases, releaseLabel, releaseCountdown } = ctx.r;
+vm.runInContext(read("data.js") + "\n" + read("releases.js") + "\n" + read("covers.js") +
+  ";globalThis.r = { RELEASES, UPCOMING, COVERS, releasedSince, upcomingReleases, releaseLabel, releaseCountdown };", ctx);
+const { RELEASES, UPCOMING, COVERS, releasedSince, upcomingReleases, releaseLabel, releaseCountdown } = ctx.r;
 const plain = (x) => JSON.parse(JSON.stringify(x));
 
 test("every release has a unique title, a type and a valid date or null", () => {
@@ -24,6 +24,13 @@ test("every release has a unique title, a type and a valid date or null", () => 
 test("every UPCOMING title (data.js) has a releases.js entry (add one, null = TBA)", () => {
   const known = new Set(RELEASES.map((r) => r.title));
   assert.deepEqual(plain(UPCOMING.filter((t) => !known.has(t))), []);
+});
+
+// A release joins the unranked pool on its date (releasedSince); without a cover it shows as a
+// lettered placeholder. Fails up to a week early so the poster lands before release day.
+test("every title out within the next week has a cover in covers.js", () => {
+  const soon = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+  assert.deepEqual(plain(releasedSince(new Set(), soon).map((r) => r.title).filter((t) => !COVERS[t])), []);
 });
 
 test("upcomingReleases sorts soonest first, windows after exact dates, TBA last, drops past ones", () => {
