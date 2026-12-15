@@ -4,7 +4,7 @@
 // null for TBA. Only official dates; a reported-but-unconfirmed month counts
 // as TBA within its year. Titles in UPCOMING (data.js) use the same exact
 // spelling so both lists match. Optional phase: used if the title reaches its
-// date before data.js lists it (see releasedSince). Checked 2026-11-24.
+// date before data.js lists it (see releasedSince). Checked 2026-11-24; all dates re-checked 2026-12-14 (Variety, Gizmodo, Dark Horizons, Bleeding Cool, Laughing Place, TV Guide), no changes.
 const RELEASES = [
   // Disney/Marvel date; first trailer (Jul 2026) kept it. Variety, Digital Trends, Jul 2026.
   { title: "Avengers: Doomsday", type: "movie", date: "2026-12-18", phase: 6 },
@@ -34,7 +34,7 @@ const RELEASES = [
   { title: "Spider Man 5", type: "movie", date: null },
 ];
 
-const RELEASES_CHECKED = "2026-11-24";
+const RELEASES_CHECKED = "2026-12-14";
 
 // Sort key: a window sorts after every exact date inside it, TBA sorts last.
 const releaseKey = (d) => (d == null ? "9999" : d.length === 10 ? d : `${d}-99`);
