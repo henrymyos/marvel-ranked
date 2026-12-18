@@ -15,7 +15,8 @@ const titles = (xs) => xs.map((e) => e.title);
 const dupes = (xs) => xs.filter((x, i) => xs.indexOf(x) !== i);
 
 test("rank orders list exactly the rated movies and shows", () => {
-  assert.deepEqual([...d.MOVIE_RANK_ORDER].sort(), titles(d.MOVIES).sort());
+  // MOVIES may hold titles released after the 11-30 snapshot with no rating; those stay out of the rank order.
+  assert.deepEqual([...d.MOVIE_RANK_ORDER].sort(), titles(d.MOVIES.filter((m) => m.rating != null)).sort());
   assert.deepEqual([...d.SHOW_RANK_ORDER].sort(), titles(d.SHOWS).sort());
 });
 
@@ -29,7 +30,9 @@ test("no title appears twice across any list", () => {
 test("rated titles have a 0-10 rating, phase, year and a unique release slot", () => {
   const rated = [...d.MOVIES, ...d.SHOWS];
   for (const e of rated) {
-    assert.ok(Number.isFinite(e.rating) && e.rating >= 0 && e.rating <= 10, `${e.title} rating ${e.rating}`);
+    // Unrated MOVIES (new releases) carry no rating key at all; never a made-up one.
+    const unrated = d.MOVIES.includes(e) && !("rating" in e);
+    assert.ok(unrated || (Number.isFinite(e.rating) && e.rating >= 0 && e.rating <= 10), `${e.title} rating ${e.rating}`);
     assert.ok(Number.isInteger(e.phase), `${e.title} has no phase (fill it in by hand)`);
     assert.ok(Number.isInteger(e.year), `${e.title} has no year (fill it in by hand)`);
   }
@@ -58,8 +61,10 @@ test("HENRY's X-Men order lists each X-Men film once", () => {
 });
 
 test("every movie has IMDb and Rotten Tomatoes numbers", () => {
-  for (const t of titles(d.MOVIES)) {
-    assert.ok(d.IMDB[t], `${t} missing from imdb.js`);
+  for (const m of d.MOVIES) {
+    const t = m.title;
+    // IMDb's daily dataset lags a new release by days; an unrated new title may wait for the next fetch-imdb run.
+    if ("rating" in m) assert.ok(d.IMDB[t], `${t} missing from imdb.js`);
     assert.ok(d.RT[t], `${t} missing from rt.js`);
   }
 });

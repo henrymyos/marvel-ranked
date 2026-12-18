@@ -154,6 +154,8 @@ const OVERRIDES = {
   "Secret Invasion": "https://upload.wikimedia.org/wikipedia/en/5/51/Secret_Invasion_%22Resurrection%22_poster.jpg",
   // Self-hosted in art/ — Fandom's CDN hotlink-blocks browsers unreliably.
   "Agatha All Along": "art/agatha-all-along.webp",
+  // Official poster card from marvel.com (cdn.marvel.com 2x, 764 px); Wikipedia's file is 250 px.
+  "Avengers: Doomsday": "art/avengers-doomsday.webp",
   "Daredevil: Born Again Season 1": "https://upload.wikimedia.org/wikipedia/en/7/7d/Daredevil_Born_Again_season_1_poster.jpg",
   "Daredevil: Born Again Season 2": "https://upload.wikimedia.org/wikipedia/en/0/02/Daredevil_Born_Again_season_2_poster.jpeg",
   "Guardians Holiday Special": "https://upload.wikimedia.org/wikipedia/en/e/e3/The_Guardians_of_the_Galaxy_Holiday_Special_poster.jpg",
