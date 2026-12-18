@@ -43,9 +43,11 @@ const MOVIES = [
   { title: "Thunderbolts*", rating: 7, phase: 5, year: 2025, release: 56 },
   { title: "The Fantastic Four: First Steps", rating: 5, phase: 6, year: 2025, release: 58 },
   { title: "Spider-Man: Brand New Day", rating: 8, phase: 6, year: 2026, release: 65 },
+  // Released after the 11-30 snapshot: no rating, not in MOVIE_RANK_ORDER; Henry ranks it on the site.
+  { title: "Avengers: Doomsday", phase: 6, year: 2026, release: 68 },
 ];
 
-// Best → worst (Henry, 2026-11-30).
+// Best → worst (Henry, 2026-11-30); every rated MOVIES title.
 const MOVIE_RANK_ORDER = [
   "Captain America: Civil War",
   "Avengers: Infinity War",
@@ -149,7 +151,6 @@ const UNWATCHED_SHOWS = [
 
 // Announced titles for the Coming up panels; each needs a releases.js entry.
 const UPCOMING = [
-  "Avengers: Doomsday",
   "Daredevil: Born Again Season 3",
   "Avengers: Secret Wars",
   "Black Panther 3",
