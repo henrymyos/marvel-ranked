@@ -601,8 +601,10 @@ function makeDraggable(containers, onCommit) {
       e.preventDefault();
       try { grip.setPointerCapture(e.pointerId); } catch {}
       row.classList.add("dragging");
+      const home = row.parentElement, after = row.nextElementSibling;
       const isTier = row.dataset.tier !== undefined;
       const onMove = (ev) => {
+        if (ev.pointerId !== e.pointerId) return; // a second finger isn't this drag
         // Pick the container under the pointer, then insert before the first
         // non-dragged row whose midpoint is below it. The fixed 10-header is
         // excluded, so nothing lands above it.
@@ -633,10 +635,14 @@ function makeDraggable(containers, onCommit) {
         if (row.parentElement !== target || next !== row.nextElementSibling) target.insertBefore(row, next);
       };
       const finish = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", finish);
         window.removeEventListener("pointercancel", finish);
         row.classList.remove("dragging");
+        // Put back where it was (or a bare tap on the grip): nothing to save. A tap
+        // used to save the example board as the visitor's own.
+        if (container.isConnected && row.parentElement === home && row.nextElementSibling === after) return;
         // If a re-render replaced the list mid-drag, the drop would commit
         // from a detached DOM — discard it.
         if (ev.type === "pointerup" && container.isConnected) onCommit();
