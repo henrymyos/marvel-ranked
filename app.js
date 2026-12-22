@@ -281,7 +281,6 @@ function endDemo() {
   if (!demoMode) return;
   demoMode = false;
   renderDemoBanner();
-  updateBalanceAlert();
 }
 
 function renderDemoBanner() {
@@ -383,7 +382,6 @@ function performUndo() {
   if (packChanged) saveEdits();
   else pushGuesses();
   views[currentView]();
-  updateBalanceAlert();
 }
 
 const UPCOMING_SHOW_HINTS = [];
@@ -531,11 +529,9 @@ function rankSeq(items) {
 }
 
 function avgChip(items) {
-  // A top-10 example averages nowhere near the 5.0 target by design; flagging
-  // it would read as a problem with the visitor's board.
+  // A top-10-only example has no meaningful average.
   if (!items.length || demoMode) return "";
-  const a = avg(items.map((i) => i.rating));
-  return `<span class="avgchip${a === 5 ? "" : " off"}" title="average rating — the goal is exactly 5">avg ${fmt(a)}</span>`;
+  return `<span class="avgchip" title="average rating">avg ${fmt(avg(items.map((i) => i.rating)))}</span>`;
 }
 
 // Re-derive ratings and ranks from the DOM order after a drop, then
@@ -557,7 +553,6 @@ function commitMovies(rankEl, poolEl) {
   saveEdits();
   offerUndo(snap);
   renderRankings();
-  updateBalanceAlert();
 }
 
 // The shows panel commits from two lists: whatever sits in the ranklist is
@@ -585,7 +580,6 @@ function commitShows(rankEl, unwatchedEl) {
   saveEdits();
   offerUndo(snap);
   renderRankings();
-  updateBalanceAlert();
 }
 
 // Rows drag freely across the given containers (ranked list and, for shows,
@@ -1727,7 +1721,6 @@ function removeLegacy(title) {
   saveEdits();
   offerUndo(snap);
   renderLegacy();
-  updateBalanceAlert();
 }
 
 function renderLegacy() {
@@ -1770,7 +1763,7 @@ function renderLegacy() {
 
 // Drag-to-rank picture lists: the Spider-Man, Heroes and Villains tabs are
 // the same widget over a different roster. Each ordering is its own thing —
-// separate from the MCU rankings and their zero-sum averages — and rides in
+// separate from the MCU rankings and their averages — and rides in
 // the guesses store under a reserved key (title lookups never collide with a
 // leading "__").
 //
@@ -2427,28 +2420,6 @@ document.addEventListener("pointerover", (e) => {
 });
 window.addEventListener("scroll", () => { tipFor = null; tooltip.classList.remove("show"); }, true);
 
-// The rating scale is zero-sum by design: movie and show averages must both
-// stay at exactly 5. If an edit breaks that, flag it above every tab with the
-// exact number of points to give back or hand out.
-function updateBalanceAlert() {
-  // The example board is someone else's list, not an edit to answer for.
-  if (demoMode) { document.querySelector(".balance-alert")?.remove(); return; }
-  const issues =[["Movies", movies], ["Shows", shows]].flatMap(([label, xs]) => {
-    const sum = xs.reduce((a, x) => a + x.rating, 0);
-    const diff = sum - xs.length * 5;
-    if (diff === 0) return [];
-    return [`${label} average ${fmt(sum / xs.length)} — ${Math.abs(diff)} point${Math.abs(diff) === 1 ? "" : "s"} ${diff > 0 ? "over" : "under"}`];
-  });
-  let el = document.querySelector(".balance-alert");
-  if (!issues.length) { el?.remove(); return; }
-  if (!el) {
-    el = document.createElement("div");
-    el.className = "balance-alert";
-    document.querySelector("nav.tabs").after(el);
-  }
-  el.innerHTML = `<strong>⚠ Averages off the 5.0 target</strong> ${issues.join(" · ")}`;
-}
-updateBalanceAlert();
 renderDemoBanner();
 
 // Only the rows the banner can show: loading="lazy" still fetches the rows
