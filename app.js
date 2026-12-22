@@ -1293,7 +1293,7 @@ function gradingPanel() {
         <div><span class="big">±${fmt(mySpread)}</span><span class="sub">your spread</span></div>
         <div><span class="big">±${fmt(theirSpread)}</span><span class="sub">IMDb voters</span></div>
       </div>
-      <p class="fineprint">You swing ${fmt(ratio)}× ${ratio >= 1 ? "wider" : "narrower"} than the crowd, and rate
+      <p class="fineprint">You swing ${fmt(ratio)}× as wide as the crowd, and rate
         ${gap === 0 ? "dead level with them" : `${fmt(Math.abs(gap))} ${gap > 0 ? "higher" : "lower"} on average`}.</p>
       <h2 class="subheading">Hottest take</h2>
       <div class="taker">
@@ -1371,10 +1371,10 @@ function renderStats() {
   // Rating distribution: how many titles landed on each 0-10 score.
   const distItems = filterSets[statsFilter.dist]();
   const counts = Array.from({ length: 11 }, (_, r) => distItems.filter((i) => i.rating === r).length);
-  const maxCount = Math.max(...counts);
+  const maxCount = Math.max(1, ...counts); // an empty pick would divide by zero
   const histogram = columnChart({
     max: maxCount,
-    ticks: [0, Math.ceil(maxCount / 2), maxCount],
+    ticks: [...new Set([0, Math.ceil(maxCount / 2), maxCount])],
     groups: [{
       cols: counts.map((n, r) => ({
         v: n, noStub: true, label: r, color: RATING_COLORS[r].bg,
@@ -1637,17 +1637,18 @@ function renderVsSource(id) {
   const mine = pairs.map((p) => p.mine), theirs = pairs.map((p) => p.theirs);
   const r = pearson(mine, theirs);
   const rho = pearson(toRanks(mine), toRanks(theirs));
+  const corr = (v) => (Number.isFinite(v) ? v.toFixed(2) : "–"); // one film, or all rated the same
   const gap = avg(theirs) - avg(mine);
   const tiles = [
-    { label: "Correlation", value: r.toFixed(2), sub: `Pearson r · ${pairs.length} movies` },
-    { label: "Rank agreement", value: rho.toFixed(2), sub: "Spearman ρ" },
+    { label: "Correlation", value: corr(r), sub: `Pearson r · ${pairs.length} movie${pairs.length === 1 ? "" : "s"}` },
+    { label: "Rank agreement", value: corr(rho), sub: "Spearman ρ" },
     { label: gap >= 0 ? "Tougher grader" : "Softer grader", value: `${gap >= 0 ? "−" : "+"}${fmt(Math.abs(gap))}`, sub: `my avg ${fmt(avg(mine))} vs ${cfg.col} ${fmt(avg(theirs))}` },
   ];
 
   // Stretch the source's compressed scale onto mine: its lowest-rated movie
   // becomes a 0 and its highest a 10, everything else in proportion.
   const lo = Math.min(...theirs), hi = Math.max(...theirs);
-  const adjust = (v) => ((v - lo) / (hi - lo)) * 10;
+  const adjust = (v) => (hi > lo ? ((v - lo) / (hi - lo)) * 10 : 5);
   const rawPairs = pairs.map((p) => ({ ...p, tip: `${p.title} — me ${p.mine}, ${cfg.col} ${cfg.display(p.m)}` }));
   const adjPairs = pairs.map((p) => ({
     ...p, theirs: adjust(p.theirs),
