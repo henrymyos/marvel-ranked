@@ -616,9 +616,12 @@ function makeDraggable(containers, onCommit) {
       e.preventDefault(); // no page scroll
       if (!moveRow(row, containers, e.key === "ArrowDown")) return;
       const { title, tier } = row.dataset;
+      // Movies and shows each have a "9" line, so remember which one this is.
+      const twins = () => [...$("#view").querySelectorAll("[data-drag]")]
+        .filter((r) => r.dataset.title === title && r.dataset.tier === tier);
+      const nth = twins().indexOf(row);
       onCommit(); // redraws the lists, so find the row again
-      [...$("#view").querySelectorAll("[data-drag]")]
-        .find((r) => r.dataset.title === title && r.dataset.tier === tier)?.querySelector(".grip").focus();
+      twins()[nth]?.querySelector(".grip").focus();
     });
     container.addEventListener("pointerdown", (e) => {
       const grip = e.target.closest(".grip");
