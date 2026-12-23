@@ -1,0 +1,39 @@
+// Head-to-head: the next matchup is drawn where the last one was tapped.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+
+const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
+
+test("a double tap or a held arrow answers one matchup", () => {
+  let now = 0;
+  let onKey;
+  const el = () => ({ addEventListener: () => {}, focus: () => {} });
+  const modal = { innerHTML: "", querySelector: el, querySelectorAll: () => [], contains: () => false };
+  const ctx = vm.createContext({
+    performance: { now: () => now },
+    asDialog: () => {},
+    document: {
+      activeElement: null,
+      body: { appendChild: () => {} },
+      createElement: () => modal,
+      addEventListener: (_, f) => { onKey = f; },
+    },
+  });
+  vm.runInContext(app.slice(app.indexOf("const H2H_SEED_SPREAD"), app.indexOf("// A group legend")), ctx);
+  const keys = ["a", "b", "c", "d", "e"];
+  ctx.openHeadToHead({ entries: keys.map((key) => ({ key, name: key, sub: "" })), h2hPrompt: "?" }, keys);
+  const played = () => Number(modal.innerHTML.match(/Apply — (\d+)/)?.[1] ?? 0);
+  const press = (at, repeat = false) => { now = at; onKey({ key: "ArrowLeft", repeat }); };
+
+  press(100); // the second tap of the one that opened the popup
+  assert.equal(played(), 0);
+  press(1000);
+  press(1150);
+  assert.equal(played(), 1);
+  press(2000, true);
+  assert.equal(played(), 1);
+  press(3000);
+  assert.equal(played(), 2);
+});

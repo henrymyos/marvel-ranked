@@ -1858,6 +1858,7 @@ function openHeadToHead(cfg, order) {
   const pick = (xs) => xs[Math.floor(Math.random() * xs.length)];
   let rounds = 0;
   let pair = null;
+  let askedAt = 0; // when the matchup on screen was drawn
 
   // Ask about the least-seen entry, against a neighbour in the current
   // standing: those are the pairs whose answer actually reorders anything.
@@ -1895,6 +1896,7 @@ function openHeadToHead(cfg, order) {
   document.body.appendChild(modal);
 
   function draw(flash = "") {
+    askedAt = performance.now();
     const [a, b] = pair ?? [];
     const kept = h2hKeptFocus(document.activeElement, modal);
     modal.innerHTML = `
@@ -1931,6 +1933,8 @@ function openHeadToHead(cfg, order) {
   }
 
   function choose(winner) {
+    // The next matchup lands under the finger: a double tap would rate a pair nobody has read.
+    if (performance.now() - askedAt < 300) return;
     const loser = pair[0] === winner ? pair[1] : pair[0];
     faced.add(pairKey(winner, loser));
     const rw = rating.get(winner), rl = rating.get(loser);
@@ -1971,7 +1975,7 @@ function openHeadToHead(cfg, order) {
 
   function onKey(e) {
     if (e.key === "Escape") return close();
-    if (!pair) return;
+    if (!pair || e.repeat) return; // a held arrow is one pick
     if (e.key === "ArrowLeft") choose(pair[0]);
     if (e.key === "ArrowRight") choose(pair[1]);
   }
