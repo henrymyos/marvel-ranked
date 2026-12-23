@@ -603,7 +603,7 @@ body.showcase-on nav.tabs { display: none; }
 }
 .tooltip.show { opacity: 1; }
 
-.vshead .vscol { cursor: pointer; user-select: none; }
+.vshead .vscol { cursor: pointer; user-select: none; background: none; border: 0; padding: 0; font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; }
 .vshead .vscol:hover { color: var(--text-secondary); }
 .vshead .vscol.active { color: var(--text-primary); font-weight: 700; }
 .vsrow:hover .cell { filter: brightness(1.06); }

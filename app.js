@@ -493,6 +493,11 @@ function releaseGallery(items, heading) {
 
 const byRank = (list) => [...list].sort((a, b) => a.rank - b.rank);
 
+// The drag handle. Focusable, so the arrow keys can move the row too (see makeDraggable).
+function gripHtml(name, tip) {
+  return `<span class="grip" role="button" tabindex="0" title="${tip}" aria-label="Move ${name} with the up and down arrow keys">⠿</span>`;
+}
+
 // The ranked lists are editable: every row (and every tier separator below
 // 10) carries a grip and can be dragged. An item's rating is the tier header
 // sitting above it, so dragging across a separator re-rates the item, and
@@ -505,7 +510,7 @@ function rankRow(item) {
       <span class="title">${item.title}</span>
       <span class="val">${item.rating}</span>
     </span>
-    <span class="grip" title="drag to move">⠿</span>
+    ${gripHtml(`${item.title}, number ${item.rank}, rated ${item.rating},`, "drag, or use the arrow keys, to move")}
   </div>`;
 }
 
@@ -515,7 +520,7 @@ function tierRow(r) {
     style="--c:${RATING_COLORS[r].bg}">
     <span class="rank"></span>
     <span class="tierline"><b>${r}</b></span>
-    <span class="grip"${fixed ? ` style="visibility:hidden"` : ` title="drag the tier boundary"`}>⠿</span>
+    ${fixed ? `<span class="grip" style="visibility:hidden">⠿</span>` : gripHtml(`the ${r} line`, "drag the tier boundary")}
   </div>`;
 }
 
@@ -582,11 +587,39 @@ function commitShows(rankEl, unwatchedEl) {
   renderRankings();
 }
 
+// One arrow-key step: past the neighbour, or into the next list at the end of the
+// ranked one. Pools keep their own order, so up from a pool goes straight to the
+// ranked list. A tier line never crosses another (that would re-rate a whole tier).
+function moveRow(row, lists, down) {
+  const at = lists.indexOf(row.parentElement);
+  const next = down ? row.nextElementSibling : row.previousElementSibling;
+  if (at === 0 && next) {
+    if (next.classList.contains("fixed") || (row.dataset.tier !== undefined && next.dataset.tier !== undefined)) return false;
+    if (down) next.after(row); else next.before(row);
+    return true;
+  }
+  const other = row.dataset.tier === undefined ? lists[at + (down ? 1 : -1)] : null;
+  if (!other) return false;
+  if (down) other.prepend(row); else other.append(row);
+  return true;
+}
+
 // Rows drag freely across the given containers (ranked list and, for shows,
 // the unwatched list). Tier separators stay confined to the first container.
 function makeDraggable(containers, onCommit) {
   containers = containers.filter(Boolean);
   for (const container of containers) {
+    container.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      const row = e.target.closest(".grip")?.closest("[data-drag]");
+      if (!row) return;
+      e.preventDefault(); // no page scroll
+      if (!moveRow(row, containers, e.key === "ArrowDown")) return;
+      const { title, tier } = row.dataset;
+      onCommit(); // redraws the lists, so find the row again
+      [...$("#view").querySelectorAll("[data-drag]")]
+        .find((r) => r.dataset.title === title && r.dataset.tier === tier)?.querySelector(".grip").focus();
+    });
     container.addEventListener("pointerdown", (e) => {
       const grip = e.target.closest(".grip");
       if (!grip || !container.contains(grip)) return;
@@ -827,7 +860,7 @@ function renderRankings() {
               <div class="unwatchedlist" data-kind="movie-pool">${unrankedMovies.map((t) => `<div class="row drag" data-drag data-title="${t}">
                 <span class="rank">–</span>
                 <span class="cellbox unwatched"><span class="title">${t}</span></span>
-                <span class="grip" title="drag into the rankings">⠿</span>
+                ${gripHtml(`${t}, not ranked,`, "drag into the rankings")}
               </div>`).join("")}</div>
             </div>
             ${comingUpPanel(upMovies, "movies")}
@@ -842,7 +875,7 @@ function renderRankings() {
                   <span class="title">${t}</span>
                   <button class="guess" data-title="${t}" title="what I expect to rate it">${guesses[t] ?? "?"}</button>
                 </span>
-                <span class="grip" title="drag into the rankings once watched">⠿</span>
+                ${gripHtml(`${t}, not ranked,`, "drag into the rankings once watched")}
               </div>`).join("")}</div>
             </div>
             ${comingUpPanel(upShows, "shows")}
@@ -1663,7 +1696,7 @@ function renderVsSource(id) {
   const { note, key } = sorts[vsSortState[id]];
   const rows = [...rated].sort((a, b) => key(b) - key(a));
   const head = (sid, label) =>
-    `<span class="vscol${vsSortState[id] === sid ? " active" : ""}" data-sort="${sid}">${label}</span>`;
+    `<button type="button" class="vscol${vsSortState[id] === sid ? " active" : ""}" data-sort="${sid}" aria-pressed="${vsSortState[id] === sid}">${label}</button>`;
   $("#view").innerHTML = `
     <div class="vsswitch"><span class="seg">${Object.entries(VS_SOURCES).map(([sid, s]) =>
       `<button class="segbtn${sid === id ? " active" : ""}" data-src="${sid}">${s.name}</button>`).join("")}</span></div>
@@ -1687,7 +1720,7 @@ function renderVsSource(id) {
       <p class="fineprint">${cfg.fineprint()}</p>
     </div>`;
   $("#view").querySelectorAll(".vshead .vscol").forEach((el) =>
-    el.addEventListener("click", () => { vsSortState[id] = el.dataset.sort; renderVsSource(id); }));
+    el.addEventListener("click", () => { vsSortState[id] = el.dataset.sort; renderVsSource(id); $(`.vscol[data-sort="${el.dataset.sort}"]`).focus(); }));
   $("#view").querySelectorAll(".vsswitch .segbtn").forEach((btn) =>
     btn.addEventListener("click", () => { vsSource = btn.dataset.src; renderVsSource(vsSource); }));
 }
@@ -1800,7 +1833,7 @@ function renderRoster(cfg) {
               <span class="era">${e.sub}</span>
             </span>
           </div>
-          <span class="grip" title="drag to reorder">⠿</span>
+          ${gripHtml(`${e.name}, ${rank === "–" ? "not ranked" : `number ${rank}`},`, "drag, or use the arrow keys, to reorder")}
         </div>`;
   };
   $("#view").innerHTML = `
