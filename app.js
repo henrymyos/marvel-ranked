@@ -1408,8 +1408,9 @@ function renderStats() {
   const byYear = groupStats(movies, "year");
   const movieAvg = avg(movies.map((m) => m.rating));
   const showAvg = avg(shows.map((s) => s.rating));
-  const bestPhase = byPhase[0], worstPhase = byPhase[byPhase.length - 1];
-  const bestYear = byYear[0], worstYear = byYear[byYear.length - 1];
+  // With one phase or year rated, best and worst would be the same tile twice.
+  const bestPhase = byPhase[0], worstPhase = byPhase.length > 1 && byPhase[byPhase.length - 1];
+  const bestYear = byYear[0], worstYear = byYear.length > 1 && byYear[byYear.length - 1];
   const tiles = [
     movies.length && { label: "Movie average", value: fmt(movieAvg), dotRating: movieAvg, sub: `${movies.length} films` },
     shows.length && { label: "Show average", value: fmt(showAvg), dotRating: showAvg, sub: `${shows.length} shows` },
@@ -1444,7 +1445,7 @@ function renderStats() {
     groups: [{
       cols: yearRange.map((y) => {
         const xs = yearItems.filter((i) => i.year === y);
-        if (!xs.length) return { v: 0, noStub: true, label: `’${String(y).slice(2)}`, tip: `${y} — nothing released` };
+        if (!xs.length) return { v: 0, noStub: true, label: `’${String(y).slice(2)}`, tip: `${y} — nothing rated` };
         const a = avg(xs.map((i) => i.rating));
         return {
           v: a, color: ratingColor(a).bg, label: `’${String(y).slice(2)}`,
