@@ -190,7 +190,7 @@ test("re-rendering keeps what was typed in the add form, and Add clears it", () 
     els["#cmp-name"] = el(unesc(html.match(/id="cmp-name"[^>]*value="([^"]*)"/)[1]));
   } };
   const r = vm.createContext({ TextEncoder, TextDecoder, btoa, atob, $: (s) => els[s], store: memStore(),
-    account: null, demoMode: false, movies: [], shows: [], ratingColor: () => ({}), location: {}, navigator: {} });
+    account: null, demoMode: false, movies: [], shows: [], ratingColor: () => ({}), location: {}, navigator: {}, nothingToLose: () => false });
   vm.runInContext(read("data.js"), r);
   vm.runInContext(`${helpers}${section}; Object.assign(globalThis, { renderCompare, compareState });`, r);
   const type = (id, v, ev = "input") => { els[id].value = v; els[id].h[ev]?.(); };
@@ -211,4 +211,18 @@ test("re-rendering keeps what was typed in the add form, and Add clears it", () 
 
 test("each Remove button names the snapshot it removes (screen readers hear more than 'Remove')", () => {
   assert.match(app, /data-remove="\$\{esc\(f\.friend\)\}" aria-label="Remove \$\{esc\(f\.label\)\}"/);
+});
+
+test("a link becomes your own board only where no ranking is saved", () => {
+  const src = app.slice(app.indexOf("const nothingToLose"), app.indexOf("function saveEdits()"));
+  const run = (saved, movies, demoMode) => {
+    const did = [];
+    const r = vm.createContext({ store: memStore(saved), EDITS_KEY: "e", movies, shows: [], demoMode, showcase: true, snapshotState: () => ({ movies, shows: [], unwatched: ["x"], guesses: {} }),
+      applyPack: (p) => did.push(["apply", p.movies.length]), saveEdits: () => did.push(["save"]), offerUndo: (u) => did.push(["undo", u.movies.length]) });
+    return [vm.runInContext(`${src}; adoptBoard({ movies: [{ t: "Iron Man", r: 9 }], shows: [] })`, r), did];
+  };
+  assert.deepEqual(run({ e: "{}" }, ["Thor"], false), [false, []]);
+  assert.deepEqual(run({}, ["Thor"], true), [true, [["apply", 1], ["save"], ["undo", 0]]]);
+  assert.deepEqual(run({ e: "{}" }, [], false), [true, [["apply", 1], ["save"], ["undo", 0]]]);
+  assert.deepEqual(run({}, ["Thor"], false), [true, [["apply", 1], ["save"], ["undo", 1]]]);
 });
