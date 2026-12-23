@@ -52,3 +52,28 @@ test("the end of the ranked list leads to the pool, and any pool row leads back"
   assert.equal(a.now(), "10 Ant-Man");
   assert.equal(moveRow(pool.row("Hulk"), [a, pool], true), false);
 });
+
+test("after a redraw, focus stays in the list that moved (movies and shows share tier numbers)", () => {
+  const dragSrc = app.slice(app.indexOf("function moveRow("), app.indexOf("// An upcoming title with a pick-your-own"));
+  let movies, shows, focused;
+  const view = { querySelectorAll: () => [...movies.kids, ...shows.kids] };
+  const makeDraggable = new Function("$", `${dragSrc}; return makeDraggable;`)(() => view);
+  const draw = () => {
+    movies = list("10", "Thor", "9", "Hulk");
+    shows = list("10", "Loki", "9", "Echo");
+    for (const l of [movies, shows]) {
+      l.addEventListener = (type, fn) => { l[type] = fn; };
+      for (const row of l.kids) {
+        row.grip = { closest: (s) => (s === ".grip" ? row.grip : row), focus: () => { focused = row; } };
+        row.querySelector = () => row.grip;
+      }
+    }
+  };
+  for (const which of ["movies", "shows"]) {
+    draw();
+    const moved = which === "shows" ? shows : movies;
+    makeDraggable([moved], draw);
+    moved.keydown({ key: "ArrowUp", target: moved.row("9").grip, preventDefault() {} });
+    assert.equal(focused, (which === "shows" ? shows : movies).row("9"), which);
+  }
+});
