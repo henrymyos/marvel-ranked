@@ -1975,6 +1975,8 @@ function openHeadToHead(cfg, order) {
 
   function onKey(e) {
     if (e.key === "Escape") return close();
+    // Held Enter clicks whatever button the redraw focused: another pick, a skip, even Apply.
+    if (e.repeat && e.key === "Enter") return e.preventDefault();
     if (!pair || e.repeat) return; // a held arrow is one pick
     if (e.key === "ArrowLeft") choose(pair[0]);
     if (e.key === "ArrowRight") choose(pair[1]);

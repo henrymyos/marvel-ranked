@@ -6,7 +6,7 @@ import vm from "node:vm";
 
 const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
 
-test("a double tap or a held arrow answers one matchup", () => {
+test("a double tap, a held arrow or a held Enter answers one matchup", () => {
   let now = 0;
   let onKey;
   const el = () => ({ addEventListener: () => {}, focus: () => {} });
@@ -36,4 +36,13 @@ test("a double tap or a held arrow answers one matchup", () => {
   assert.equal(played(), 1);
   press(3000);
   assert.equal(played(), 2);
+
+  // Enter on a focused button is the browser's click, so a held one has to be cancelled.
+  const enterCancelled = (repeat) => {
+    let cancelled = false;
+    onKey({ key: "Enter", repeat, preventDefault: () => { cancelled = true; } });
+    return cancelled;
+  };
+  assert.equal(enterCancelled(false), false);
+  assert.equal(enterCancelled(true), true);
 });
