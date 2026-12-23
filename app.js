@@ -306,6 +306,21 @@ function clearDemo() {
   views[currentView]();
 }
 
+// Moving to a new phone or browser: a share link may become this browser's own
+// board, but only while no ranking is saved here, so it can never replace one.
+const nothingToLose = () => store.getItem(EDITS_KEY) === null || (!movies.length && !shows.length);
+
+function adoptBoard(board) {
+  if (!nothingToLose()) return false;
+  // Undoing over the example board leaves an empty one, not the example as theirs.
+  const before = { ...snapshotState(), ...(demoMode && { movies: [], shows: [], unwatched: [] }) };
+  applyPack({ movies: board.movies, shows: board.shows, unwatched: [] });
+  showcase = false;
+  saveEdits();
+  offerUndo(before);
+  return true;
+}
+
 function saveEdits() {
   endDemo();
   const pack = (xs) => [...xs].sort((a, b) => a.rank - b.rank).map((i) => ({ t: i.title, r: i.rating }));
@@ -2327,12 +2342,13 @@ function renderCompare() {
       ${s.splits.length ? `<p class="cmpsum">Biggest splits · ${s.splits.map((r) => `${esc(r.t)} (#${r.a.rank} vs #${r.b.rank})`).join(" · ")}</p>` : ""}
       <div class="cmprow cmphead"><span class="cmpname">${nameA}</span><span class="title"></span><span class="cmpname">${nameB}</span><span class="cmpgap">Gap</span></div>
       ${rows.length ? rows.map((r) => cmpRow(r, A.short, B.short)).join("") : `<p class="fineprint">Neither has ranked any ${compareState.kind} yet.</p>`}
-      <p class="fineprint">Sorted by ${nameA}'s ranking; titles only ${nameB} ranked follow. Highlighted rows are ${FAR_GAP}+ places apart.
+      <p class="fineprint">Sorted by ${A.short === "You" ? "your" : `${nameA}'s`} ranking; titles only ${B.short === "You" ? "you" : nameB} ranked follow. Highlighted rows are ${FAR_GAP}+ places apart.
         Read-only: only your own board changes, on the Rankings tab.</p>`;
   }
 
   const friends = people.filter((p) => p.friend);
   const canShare = mine.movies.length || mine.shows.length;
+  const canAdopt = nothingToLose();
   const p = compareState.pending;
   $("#view").innerHTML = `
     <div class="panel cmppanel">
@@ -2345,20 +2361,21 @@ function renderCompare() {
     <div class="grid-2 section-gap cmpshare">
       <div class="panel">
         <h2>Share my ranking</h2>
-        ${canShare ? `<p class="fineprint">A link with your movie and show rankings as they are right now. Whoever opens it can add it to their Compare tab; it doesn't update itself.</p>
+        ${canShare ? `<p class="fineprint">A link with your movie and show rankings as they are right now. Whoever opens it can add it to their Compare tab; it doesn't update itself. New phone or browser? Open it there and tap "It's mine".</p>
           <button class="cmpbtn" id="cmp-copy">Copy share link</button>
           <textarea id="cmp-link" class="cmptext" readonly rows="2" aria-label="Your share link" hidden></textarea>`
         : `<p class="fineprint">Rank something on the Rankings tab first${account ? "" : " (sign in so it's saved under your name)"}.</p>`}
       </div>
       <div class="panel">
         <h2>Add someone's ranking</h2>
-        ${p?.shared ? `<p class="fineprint">Someone shared their ranking with you. Check the name and add it.</p>` : ""}
+        ${p?.shared ? `<p class="fineprint">Someone shared their ranking with you. Check the name and add it${canAdopt ? `, or tap "It's mine" if it's your own` : ""}.</p>` : ""}
         <textarea id="cmp-paste" class="cmptext" rows="2" maxlength="${SHARE_MAX}" placeholder="paste a share link or code"
           aria-label="Share link or code">${esc(p?.text ?? "")}</textarea>
         <div class="cmpadd">
           <input id="cmp-name" maxlength="24" placeholder="name" aria-label="Name for this ranking" spellcheck="false" value="${esc(p?.name ?? "")}">
           <button class="cmpbtn" id="cmp-add">Add</button>
         </div>
+        ${canAdopt ? `<button class="cmpbtn" id="cmp-mine">It's mine: use it as my board here</button>` : ""}
         <p class="fineprint" id="cmp-msg" role="status">${esc(compareState.msg)}</p>
         ${friends.length ? `<ul class="cmpfriends">${friends.map((f) => `<li><span>${esc(f.label)}</span>
           <button class="cmpbtn small" data-remove="${esc(f.friend)}" aria-label="Remove ${esc(f.label)}">Remove</button></li>`).join("")}</ul>` : ""}
@@ -2397,6 +2414,13 @@ function renderCompare() {
     keep();
   });
   nameIn.addEventListener("input", keep);
+  $("#cmp-mine")?.addEventListener("click", () => {
+    const got = parseShareCode(paste.value);
+    if (!got) { $("#cmp-msg").textContent = "Paste your share link first."; return; }
+    if (!adoptBoard(got)) return;
+    compareState.pending = null;
+    document.querySelector('nav.tabs button[data-view="rankings"]').click();
+  });
   $("#cmp-add").addEventListener("click", () => {
     const got = parseShareCode(paste.value);
     const name = nameIn.value.trim() || got?.name || "";
