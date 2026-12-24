@@ -1138,16 +1138,17 @@ async function buildFullCard(items, subtitle) {
   return canvas;
 }
 
-// Popups announce themselves as modal dialogs to screen readers.
-// Android's Back closes the popup instead of leaving the site (Chrome's CloseWatcher).
-// shortcut: Safari has no CloseWatcher, so an iPhone's back swipe still goes to the last tab or page.
+// A popup belongs to the tab it opened on, so Back / Forward to another tab closes it. On
+// Android, Back closes just the popup and the tab stays (Chrome's CloseWatcher).
+// shortcut: Safari has no CloseWatcher, so an iPhone's back swipe closes the popup and leaves the tab too.
 function onBackPress(close) {
-  if (typeof CloseWatcher === "undefined") return null;
-  const watcher = new CloseWatcher();
-  watcher.onclose = close;
-  return watcher;
+  window.addEventListener("hashchange", close);
+  const watcher = typeof CloseWatcher === "undefined" ? null : new CloseWatcher();
+  if (watcher) watcher.onclose = close;
+  return { destroy() { window.removeEventListener("hashchange", close); watcher?.destroy(); } };
 }
 
+// Popups announce themselves as modal dialogs to screen readers.
 function asDialog(modal, label) {
   modal.setAttribute("role", "dialog");
   modal.setAttribute("aria-modal", "true");
@@ -1159,7 +1160,7 @@ function openShareCard(items, subtitle, filename, limit = 10, full = false) {
   modal.className = "share-modal";
   asDialog(modal, subtitle);
   const opener = document.activeElement;
-  const close = () => { modal.remove(); watcher?.destroy(); document.removeEventListener("keydown", onKey); opener?.focus(); };
+  const close = () => { modal.remove(); watcher.destroy(); document.removeEventListener("keydown", onKey); opener?.focus(); };
   const watcher = onBackPress(close);
   const onKey = (e) => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", onKey);
@@ -1236,7 +1237,7 @@ function openDetail(title) {
     <div class="share-actions"><button class="chip" data-close>Close</button></div>
   </div>`;
   document.body.appendChild(modal);
-  const close = () => { modal.remove(); watcher?.destroy(); document.removeEventListener("keydown", onKey); opener?.focus(); };
+  const close = () => { modal.remove(); watcher.destroy(); document.removeEventListener("keydown", onKey); opener?.focus(); };
   const watcher = onBackPress(close);
   const onKey = (e) => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", onKey);
@@ -2061,7 +2062,7 @@ function openHeadToHead(cfg, order) {
 
   function close() {
     document.removeEventListener("keydown", onKey);
-    watcher?.destroy();
+    watcher.destroy();
     modal.remove();
     opener?.focus(); // no-op after Apply: the view re-renders and the opener is gone
   }
@@ -2506,6 +2507,7 @@ document.querySelector("nav.tabs").addEventListener("click", (e) => {
 });
 
 function showView(view) {
+  closeGuessPop(); // a pick redraws Rankings, whatever tab is showing
   document.querySelectorAll("nav.tabs button").forEach((b) => { const on = b.dataset.view === view; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on); });
   currentView = view;
   views[view]();
