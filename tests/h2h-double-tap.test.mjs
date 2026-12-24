@@ -8,17 +8,19 @@ const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
 
 test("a double tap, a held arrow or a held Enter answers one matchup", () => {
   let now = 0;
-  let onKey;
+  let onKey, back, disarmed = false;
   const el = () => ({ addEventListener: () => {}, focus: () => {} });
-  const modal = { innerHTML: "", querySelector: el, querySelectorAll: () => [], contains: () => false };
+  const modal = { innerHTML: "", querySelector: el, querySelectorAll: () => [], contains: () => false, remove: () => { modal.gone = true; } };
   const ctx = vm.createContext({
     performance: { now: () => now },
     asDialog: () => {},
+    onBackPress: (close) => { back = close; return { destroy: () => { disarmed = true; } }; },
     document: {
       activeElement: null,
       body: { appendChild: () => {} },
       createElement: () => modal,
       addEventListener: (_, f) => { onKey = f; },
+      removeEventListener: () => {},
     },
   });
   vm.runInContext(app.slice(app.indexOf("const H2H_SEED_SPREAD"), app.indexOf("// A group legend")), ctx);
@@ -45,4 +47,8 @@ test("a double tap, a held arrow or a held Enter answers one matchup", () => {
   };
   assert.equal(enterCancelled(false), false);
   assert.equal(enterCancelled(true), true);
+
+  // Android's Back closes the popup and lets go of the button.
+  back();
+  assert.ok(modal.gone && disarmed);
 });
