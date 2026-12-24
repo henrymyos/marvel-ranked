@@ -40,6 +40,8 @@ The Compare tab (`#compare`) puts two boards side by side, read-only: your own, 
 
 "Copy my rankings" and "Paste rankings" (top of the Rankings tab) move a whole board to another name or browser: movies, shows, expected ratings, roster orders and added legacy seasons, as the same kind of code with no name or date in it. Pasting shows what was found and what it replaces, and nothing changes until "Replace my rankings" is pressed (then 5 s of Undo). Unknown titles and bad ratings are dropped; a share link works too and leaves the expected ratings and roster orders alone (`tests/copy-board.test.mjs`).
 
+On the Rankings tab the whole box drags (`makeDraggable`): a mouse after a few pixels, a finger after holding 250 ms, so a swipe scrolls. A tap, click or Enter opens the title's popup to rate it, move it to a number or unrank it; the arrow keys move a focused title. "Clear rankings" empties movies, shows or both after a confirm, with 5 s of Undo. "View" hides the phase lists, Coming up, movies or shows, and shows covers in the rankings; it is kept per name in `marvelRankedView.v1:<name>` (`tests/box-drag.test.mjs`, `tests/clear-view.test.mjs`).
+
 The Stats tab's "Your year in Marvel" lists one release year's rated movies and shows together, with a shareable card.
 
 ## Tests
