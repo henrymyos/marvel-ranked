@@ -1139,6 +1139,15 @@ async function buildFullCard(items, subtitle) {
 }
 
 // Popups announce themselves as modal dialogs to screen readers.
+// Android's Back closes the popup instead of leaving the site (Chrome's CloseWatcher).
+// shortcut: Safari has no CloseWatcher, so an iPhone's back swipe still goes to the last tab or page.
+function onBackPress(close) {
+  if (typeof CloseWatcher === "undefined") return null;
+  const watcher = new CloseWatcher();
+  watcher.onclose = close;
+  return watcher;
+}
+
 function asDialog(modal, label) {
   modal.setAttribute("role", "dialog");
   modal.setAttribute("aria-modal", "true");
@@ -1150,7 +1159,8 @@ function openShareCard(items, subtitle, filename, limit = 10, full = false) {
   modal.className = "share-modal";
   asDialog(modal, subtitle);
   const opener = document.activeElement;
-  const close = () => { modal.remove(); document.removeEventListener("keydown", onKey); opener?.focus(); };
+  const close = () => { modal.remove(); watcher?.destroy(); document.removeEventListener("keydown", onKey); opener?.focus(); };
+  const watcher = onBackPress(close);
   const onKey = (e) => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", onKey);
   modal.innerHTML = `<div class="share-box"><p class="fineprint">Building your card…</p></div>`;
@@ -1226,7 +1236,8 @@ function openDetail(title) {
     <div class="share-actions"><button class="chip" data-close>Close</button></div>
   </div>`;
   document.body.appendChild(modal);
-  const close = () => { modal.remove(); document.removeEventListener("keydown", onKey); opener?.focus(); };
+  const close = () => { modal.remove(); watcher?.destroy(); document.removeEventListener("keydown", onKey); opener?.focus(); };
+  const watcher = onBackPress(close);
   const onKey = (e) => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", onKey);
   modal.addEventListener("click", (e) => { if (e.target === modal) close(); });
@@ -2050,6 +2061,7 @@ function openHeadToHead(cfg, order) {
 
   function close() {
     document.removeEventListener("keydown", onKey);
+    watcher?.destroy();
     modal.remove();
     opener?.focus(); // no-op after Apply: the view re-renders and the opener is gone
   }
@@ -2064,6 +2076,7 @@ function openHeadToHead(cfg, order) {
   }
 
   document.addEventListener("keydown", onKey);
+  const watcher = onBackPress(close);
   pair = nextPair();
   draw();
 }
@@ -2485,12 +2498,18 @@ let currentView = "rankings";
 document.querySelector("nav.tabs").addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-view]");
   if (!btn) return;
-  document.querySelectorAll("nav.tabs button").forEach((b) => { b.classList.toggle("active", b === btn); b.setAttribute("aria-pressed", b === btn); });
-  currentView = btn.dataset.view;
-  // The tab lives in the URL hash so a reload or a shared link opens it; Rankings keeps the bare URL.
-  history.replaceState(null, "", currentView === "rankings" ? location.pathname + location.search : `#${currentView}`);
-  views[currentView]();
+  const { view } = btn.dataset;
+  // The tab lives in the URL hash so a reload or a shared link opens it, and Back returns
+  // to the tab before; Rankings keeps the bare URL.
+  if (view !== currentView) history.pushState(null, "", view === "rankings" ? location.pathname + location.search : `#${view}`);
+  showView(view);
 });
+
+function showView(view) {
+  document.querySelectorAll("nav.tabs button").forEach((b) => { const on = b.dataset.view === view; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on); });
+  currentView = view;
+  views[view]();
+}
 
 // One shared tooltip for every [data-tip] mark. pointerover covers both
 // mouse hover and touch taps (a tap fires pointerover before pointerdown);
@@ -2607,9 +2626,9 @@ function openFromHash() {
   if (view === "rankings" || !Object.hasOwn(views, view)) return false;
   showcase = false; // a tab link skips the showcase, like "Make your own"
   renderDemoBanner();
-  document.querySelector(`nav.tabs button[data-view="${view}"]`).click();
+  showView(view);
   return true;
 }
-// A tab link pasted into an already-open page; replaceState never fires this, so no loop.
-window.addEventListener("hashchange", openFromHash);
+// Back / Forward between tabs, or a tab link pasted into an already-open page. pushState never fires this, so no loop.
+window.addEventListener("hashchange", () => { if (!openFromHash()) showView("rankings"); });
 if (!openFromHash()) renderRankings();
