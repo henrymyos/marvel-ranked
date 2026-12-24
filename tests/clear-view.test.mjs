@@ -1,4 +1,4 @@
-// Clearing rankings (and undoing it), placing a title from its popup, and the view settings.
+// Clearing rankings (and undoing it), placing a title from its popup, the title search and the view settings.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -86,4 +86,16 @@ test("view settings: today's look until changed, junk ignored, one per name", ()
   assert.equal(again.json("viewClasses(loadViewPrefs())"), "no-phases only-shows", "kept across visits");
   assert.equal(pat.json("viewClasses(loadViewPrefs())"), "");
   assert.equal(s.mem.has(KEY), false, "a view change never writes the board");
+});
+
+test("the title search forgives punctuation, accents and word order", () => {
+  const s = site();
+  const found = (q) => s.json(`[...MOVIE_META.keys(), ...ALL_SHOW_TITLES].filter((t) => titleMatches(t, ${JSON.stringify(q)}))`);
+  for (const [q, title] of [["spiderman", "Spider-Man: Homecoming"], ["spider man home", "Spider-Man: Far From Home"], ["ant man", "Ant-Man"],
+    ["Guardians 2", "Guardians of the Galaxy Vol. 2"], ["ms marvel", "Ms. Marvel"], ["wasp and ant", "Ant-Man and the Wasp"]])
+    assert.ok(found(q).some((t) => t.startsWith(title)), `${q}: ${found(q)}`);
+  assert.equal(s.json(`titleMatches("Deadpool & Wolverine", "deadpool and wolverine")`), true);
+  assert.deepEqual(found("spiderman thor"), []);
+  assert.equal(found("").length, s.json("MOVIE_META.size + ALL_SHOW_TITLES.size"));
+  assert.equal(found("thor").length, s.json(`[...MOVIE_META.keys(), ...ALL_SHOW_TITLES].filter((t) => /thor/i.test(t)).length`));
 });
