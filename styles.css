@@ -715,3 +715,10 @@ body.showcase-on nav.tabs { display: none; }
   .cmprow .title { white-space: normal; font-size: 13px; line-height: 1.2;
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 }
+
+/* iOS Safari zooms the page into any focused field under 16px and stays there.
+   Keep last: it beats the smaller sizes above. */
+@media (pointer: coarse) {
+  .account input, .cmppick select, .cmpadd input, .cmptext { font-size: 16px; }
+  .account input { padding-block: 1px; } /* stays clear of the title banner */
+}
