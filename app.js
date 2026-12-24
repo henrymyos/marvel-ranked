@@ -1098,12 +1098,13 @@ async function buildShareCard(items, subtitle, limit = 10) {
   return canvas;
 }
 
-// The whole ranked list on one tall card: a 5-wide grid of covers in rank
-// order, each with a rank badge and a rating chip in the list's colors.
+// The whole ranked list on one tall card: a grid of covers (5 wide, fewer
+// for a short list) in rank order, each with a rank badge and a rating chip in the list's colors.
 async function buildFullCard(items, subtitle) {
   const list = byRank(items);
   const imgs = await loadCovers(list);
-  const W = 1080, cols = 5, margin = 36, gap = 18;
+  const cols = list.length <= 4 ? list.length : list.length <= 8 ? 4 : 5;
+  const W = 1080, margin = 36, gap = 18;
   const cw = (W - margin * 2 - gap * (cols - 1)) / cols;
   const ch = cw * 1.5;
   const rows = Math.ceil(list.length / cols);
@@ -1400,6 +1401,31 @@ function gradingPanel() {
     </div>`;
 }
 
+// One year's movies and shows on one list, best first. The two lists are ranked
+// apart, so equal ratings keep their own order, movies before shows.
+function yearList(year) {
+  return [...byRank(movies), ...byRank(shows)].filter((i) => i.year === year)
+    .sort((a, b) => b.rating - a.rating).map((i, k) => ({ ...i, rank: k + 1 }));
+}
+
+const ratedYears = () => [...new Set([...movies, ...shows].map((i) => i.year).filter(Boolean))].sort((a, b) => b - a);
+let yearPick = null; // null = the newest year with something rated
+
+function yearPanel() {
+  const years = ratedYears();
+  if (!years.length) return "";
+  const year = years.includes(yearPick) ? yearPick : years[0];
+  const list = yearList(year);
+  return `
+    <div class="panel yearpanel">
+      <h2>Your year in Marvel <select aria-label="Year">${years.map((y) =>
+        `<option${y === year ? " selected" : ""}>${y}</option>`).join("")}</select>
+        ${avgChip(list)}<button class="avgchip cardbtn" data-year="${year}" title="make a shareable image of this year">${year} card</button></h2>
+      ${list.map((i) => meterRow(i)).join("")}
+    </div>
+    <div class="section-gap"></div>`;
+}
+
 function levelControl(kind, levels, label) {
   return `<span class="seg">${levels.map((n) =>
     `<button class="segbtn${streakLevel[kind] === n ? " active" : ""}" data-streak="${kind}" data-level="${n}">${label(n)}</button>`)
@@ -1591,6 +1617,7 @@ function renderPhases() {
     .sort((a, b) => b.average - a.average);
   $("#view").innerHTML = `
     ${renderStats()}
+    ${yearPanel()}
     ${phaseRanksPanel()}
     <div class="grid-2">
       <div class="panel"><h2>Phase averages <span class="note">movies</span></h2>
@@ -1606,6 +1633,15 @@ function renderPhases() {
     b.addEventListener("click", () => { statsFilter[b.dataset.chart] = b.dataset.pick; renderPhases(); }));
   $("#view").querySelectorAll(".segbtn[data-streak]").forEach((b) =>
     b.addEventListener("click", () => { streakLevel[b.dataset.streak] = +b.dataset.level; renderPhases(); }));
+  $(".yearpanel select")?.addEventListener("change", (e) => {
+    yearPick = +e.target.value;
+    renderPhases();
+    $(".yearpanel select").focus(); // the redraw replaced the one in use
+  });
+  $(".yearpanel .cardbtn")?.addEventListener("click", (e) => {
+    const { year } = e.currentTarget.dataset;
+    openShareCard(yearList(+year), `MY ${year} IN MARVEL`, `marvel-ranked-${year}.png`, 10, true);
+  });
 }
 
 function vsRow(cfg, m) {
