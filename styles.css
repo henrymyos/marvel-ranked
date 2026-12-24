@@ -682,6 +682,8 @@ body.showcase-on nav.tabs { display: none; }
   border-radius: 8px; font: inherit; font-size: 14px; min-height: 44px; padding: 0 10px; max-width: 100%;
 }
 .cmppick .vs { color: var(--text-muted); font-size: 13px; }
+.cmpmatch { font-size: 13px; color: var(--text-secondary); margin: 0 0 10px; text-align: center; }
+.cmpmatch b { display: block; font-size: 22px; color: var(--text-primary); }
 .cmpsum { font-size: 13px; color: var(--text-secondary); margin: 0 0 6px; text-align: center; }
 .cmprow {
   display: grid; grid-template-columns: 28px 40px minmax(0, 1fr) 28px 40px 44px;
