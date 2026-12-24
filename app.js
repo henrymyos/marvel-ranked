@@ -2634,3 +2634,6 @@ function openFromHash() {
 // Back / Forward between tabs, or a tab link pasted into an already-open page. pushState never fires this, so no loop.
 window.addEventListener("hashchange", () => { if (!openFromHash()) showView("rankings"); });
 if (!openFromHash()) renderRankings();
+
+// Offline copy of the site (sw.js); the boards are on this device already.
+navigator.serviceWorker?.register("sw.js").catch(() => {});
