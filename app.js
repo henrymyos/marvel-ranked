@@ -481,17 +481,20 @@ const PHASE_COLORS = {
   4: "#2fa9a0", 5: "#4a86e8", 6: "#a05ce8",
 };
 
-function coverCard(item) {
-  const src = coverThumb(COVERS[item.title], 120);
-  const media = src
+function coverMedia(title) {
+  const src = coverThumb(COVERS[title], 120);
+  return src
     ? `<img src="${src}" alt="" loading="lazy" class="${src.includes("logo") ? "contain" : ""}">`
-    : `<span class="noimg">${item.title.replace(/[^A-Z]/g, "").slice(0, 2) || item.title[0]}</span>`;
+    : `<span class="noimg">${title.replace(/[^A-Z]/g, "").slice(0, 2) || title[0]}</span>`;
+}
+
+function coverCard(item) {
   const rated = item.rating != null;
   const c = rated ? ratingColor(item.rating) : null;
   // Cards with their own action button stay plain divs (no nested buttons).
   return `<div class="card" data-detail="${item.title}"${item.action ? "" : ' role="button" tabindex="0"'} style="--phase:${PHASE_COLORS[item.phase] ?? "#8a8781"}"
       title="${item.title} — ${rated ? `${item.rating}/10` : "not ranked yet"}">
-    ${media}
+    ${coverMedia(item.title)}
     <span class="name">${item.title}</span>
     ${item.action ?? (rated
       ? `<span class="score" style="background:${c.bg};color:${c.ink}">${item.rating}</span>`
@@ -518,24 +521,35 @@ function releaseGallery(items, heading) {
 
 const byRank = (list) => [...list].sort((a, b) => a.rank - b.rank);
 
-// The drag handle. Focusable, so the arrow keys can move the row too (see makeDraggable).
-function gripHtml(name, tip) {
-  return `<span class="grip" role="button" tabindex="0" title="${tip}" aria-label="Move ${name} with the up and down arrow keys">⠿</span>`;
-}
+// The whole box drags (see makeDraggable); this marks its name as the button keyboards use.
+const gripAttrs = (name) => `role="button" tabindex="0" aria-label="${name} move with the up and down arrow keys"`;
 
 // The ranked lists are editable: every row (and every tier separator below
-// 10) carries a grip and can be dragged. An item's rating is the tier header
-// sitting above it, so dragging across a separator re-rates the item, and
-// dragging a separator re-rates everything that changes side.
+// 10) can be dragged. An item's rating is the tier header sitting above it,
+// so dragging across a separator re-rates the item, and dragging a separator
+// re-rates everything that changes side.
 function rankRow(item) {
   const c = ratingColor(item.rating);
   return `<div class="row drag" data-drag data-title="${item.title}">
     <span class="rank">${item.rank}</span>
-    <span class="cellbox" style="background:${c.bg};color:${c.ink}">
-      <span class="title">${item.title}</span>
+    <span class="cellbox" data-detail="${item.title}" style="background:${c.bg};color:${c.ink}">
+      ${coverMedia(item.title)}
+      <span class="title grip" ${gripAttrs(`${item.title}, number ${item.rank}, rated ${item.rating}. Enter to rate,`)}>${item.title}</span>
       <span class="val">${item.rating}</span>
     </span>
-    ${gripHtml(`${item.title}, number ${item.rank}, rated ${item.rating},`, "drag, or use the arrow keys, to move")}
+  </div>`;
+}
+
+// A title waiting to be ranked; a show also carries the rating expected of it.
+function poolRow(title, guessable) {
+  const g = guessable ? guesses[title] : null, c = g != null ? ratingColor(g) : null;
+  return `<div class="row drag" data-drag data-title="${title}">
+    <span class="rank">–</span>
+    <span class="cellbox${c ? "" : " unwatched"}" data-detail="${title}"${c ? ` style="background:${c.bg};color:${c.ink}"` : ""}>
+      ${coverMedia(title)}
+      <span class="title grip" ${gripAttrs(`${title}, not ranked. Enter to rate,`)}>${title}</span>
+      ${guessable ? `<button class="guess" data-title="${title}" title="what I expect to rate it">${g ?? "?"}</button>` : ""}
+    </span>
   </div>`;
 }
 
@@ -544,8 +558,7 @@ function tierRow(r) {
   return `<div class="tierrow${fixed ? " fixed" : ""}" ${fixed ? "" : "data-drag"} data-tier="${r}"
     style="--c:${RATING_COLORS[r].bg}">
     <span class="rank"></span>
-    <span class="tierline"><b>${r}</b></span>
-    ${fixed ? `<span class="grip" style="visibility:hidden">⠿</span>` : gripHtml(`the ${r} line`, "drag the tier boundary")}
+    <span class="tierline${fixed ? "" : " grip"}" ${fixed ? "" : gripAttrs(`The ${r} line,`)}><b>${r}</b></span>
   </div>`;
 }
 
@@ -640,11 +653,20 @@ function dragScrollStep(y, height, ms) {
 
 // Rows drag freely across the given containers (ranked list and, for shows,
 // the unwatched list). Tier separators stay confined to the first container.
+// The whole row is the handle: a mouse drags once it has moved a little, a finger
+// after holding still, so a swipe scrolls the page and a tap or click stays a tap.
+const HOLD_MS = 250;
 function makeDraggable(containers, onCommit) {
   containers = containers.filter(Boolean);
+  let busy = false, lifted = false; // a press is being watched; its row is moving
   for (const container of containers) {
+    // Holds the page still under a lifted row. It has to be listening before the touch starts:
+    // touch-action can't change halfway through one.
+    container.addEventListener("touchmove", (e) => { if (lifted) e.preventDefault(); }, { passive: false });
+    // A long press would open Android's menu and end the drag.
+    container.addEventListener("contextmenu", (e) => { if (busy) e.preventDefault(); });
     container.addEventListener("keydown", (e) => {
-      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      if ((e.key !== "ArrowUp" && e.key !== "ArrowDown") || container.closest(".finding")) return;
       const row = e.target.closest(".grip")?.closest("[data-drag]");
       if (!row) return;
       e.preventDefault(); // no page scroll
@@ -658,18 +680,23 @@ function makeDraggable(containers, onCommit) {
       twins()[nth]?.querySelector(".grip").focus();
     });
     container.addEventListener("pointerdown", (e) => {
-      const grip = e.target.closest(".grip");
-      if (!grip || !container.contains(grip)) return;
-      const row = grip.closest("[data-drag]");
-      if (!row) return;
-      e.preventDefault();
-      try { grip.setPointerCapture(e.pointerId); } catch {}
-      row.classList.add("dragging");
+      const row = e.target.closest("[data-drag]");
+      // Searching hides rows, so there is no telling where a drop would land.
+      if (busy || !row || e.button || !e.isPrimary || e.target.closest("button") || container.closest(".finding")) return;
+      const mouse = e.pointerType === "mouse";
       const home = row.parentElement, after = row.nextElementSibling;
       const isTier = row.dataset.tier !== undefined;
+      busy = true;
+      const lift = () => {
+        clearTimeout(hold);
+        lifted = true;
+        row.classList.add("dragging");
+        if (!mouse) navigator.vibrate?.(12);
+      };
+      const hold = mouse ? 0 : setTimeout(lift, HOLD_MS);
       // Held at a screen edge, the page scrolls under the row: on a phone the pool is
       // several screens below the top of the rankings. Not before the finger has really
-      // moved, so a tap on a grip at the edge stays a tap.
+      // moved, so a press at the edge doesn't scroll by itself.
       let at = e, frame = 0, last = 0;
       const edgeScroll = (now) => {
         const y = scrollY;
@@ -680,6 +707,12 @@ function makeDraggable(containers, onCommit) {
       };
       const onMove = (ev) => {
         if (ev.pointerId !== e.pointerId) return; // a second finger isn't this drag
+        if (mouse && !ev.buttons) return finish(ev); // the button came up where we couldn't see it
+        if (!lifted) {
+          if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < (mouse ? 5 : 10)) return;
+          if (!mouse) return finish(ev); // moved before the hold: a scroll
+          lift();
+        }
         at = ev;
         place(ev);
         if (!frame && Math.abs(ev.clientY - e.clientY) > 8) {
@@ -720,11 +753,19 @@ function makeDraggable(containers, onCommit) {
       const finish = (ev) => {
         if (ev.pointerId !== e.pointerId) return;
         cancelAnimationFrame(frame);
+        clearTimeout(hold);
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", finish);
         window.removeEventListener("pointercancel", finish);
+        const dragged = lifted;
+        busy = lifted = false;
+        if (!dragged) return;
         row.classList.remove("dragging");
-        // Put back where it was (or a bare tap on the grip): nothing to save. A tap
+        // Letting go isn't a click on the row.
+        const noClick = (c) => { c.stopPropagation(); c.preventDefault(); };
+        window.addEventListener("click", noClick, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener("click", noClick, true), 50);
+        // Put back where it was: nothing to save. A tap
         // used to save the example board as the visitor's own.
         if (container.isConnected && row.parentElement === home && row.nextElementSibling === after) return;
         // If a re-render replaced the list mid-drag, the drop would commit
@@ -793,6 +834,12 @@ document.addEventListener("pointerdown", (e) => {
   if (guessPop && !guessPop.contains(e.target) && !e.target.closest("button.guess")) closeGuessPop();
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeGuessPop(); });
+// Cmd/Ctrl+Z while the Undo button is up; a text field keeps its own undo.
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "z" || !(e.metaKey || e.ctrlKey) || e.shiftKey || !undoState || e.target.matches?.("input, textarea")) return;
+  e.preventDefault();
+  performUndo();
+});
 
 function comingUpPanel(titles, kind) {
   return `<div class="panel"><h2>Coming up <span class="note">${titles.length} ${titles.length === 1 ? kind.slice(0, -1) : kind} · pick an expected rating</span></h2>
@@ -899,10 +946,12 @@ function renderRankings() {
   if (showcase) return renderShowcase();
   closeGuessPop();
   const edited = store.getItem(EDITS_KEY) !== null;
+  const prefs = loadViewPrefs();
+  const how = matchMedia("(pointer: coarse)").matches ? "hold and drag to move, tap to rate" : "drag to move, click to rate";
   const upMovies = comingUp.filter((t) => !isUpcomingShow(t));
   const upShows = comingUp.filter(isUpcomingShow);
   $("#view").innerHTML = `
-    <div class="split">
+    <div class="split ${viewClasses(prefs)}">
       <div class="release-pane">
         ${releaseGallery([...movies, ...unrankedMovies.map((t) => MOVIE_META.get(t)).filter(Boolean)], "Movies")}
         <div class="section-gap"></div>
@@ -912,39 +961,34 @@ function renderRankings() {
         <div class="boardbar">
           ${boardIsEmpty(ownBoard()) ? "" : `<button class="cmpbtn" id="board-copy">Copy my rankings</button>`}
           <button class="cmpbtn" id="board-paste">Paste rankings</button>
+          ${!demoMode && movies.length + shows.length ? `<button class="cmpbtn" id="board-clear">Clear rankings</button>` : ""}
           <span class="fineprint" id="board-msg" role="status"></span>
         </div>
+        <div class="boardbar findbar">
+          <input type="search" id="find" placeholder="Find a title" aria-label="Find a title" autocomplete="off" spellcheck="false">
+          <button class="cmpbtn" id="view-btn" aria-expanded="false" aria-controls="view-opts">View</button>
+          <span class="fineprint" id="find-msg" role="status"></span>
+        </div>
+        <div class="viewopts" id="view-opts" hidden>${viewOptions(prefs)}</div>
         <div class="grid-2">
           <div class="stack">
-            <div class="panel"><h2>Movies ${avgChip(movies)}<button class="avgchip cardbtn" data-card="movies" title="make a shareable top-10 image">top 10 card</button>${movies.length ? `<button class="avgchip cardbtn" data-card="movies-all" title="make a shareable image of the whole ranked list">full list card</button>` : ""}<span class="note">${movies.length} ranked · drag to re-rank</span></h2>
+            <div class="panel"><h2>Movies ${avgChip(movies)}<button class="avgchip cardbtn" data-card="movies" title="make a shareable top-10 image">top 10 card</button>${movies.length ? `<button class="avgchip cardbtn" data-card="movies-all" title="make a shareable image of the whole ranked list">full list card</button>` : ""}<span class="note">${movies.length} ranked · ${how}</span></h2>
               <div class="ranklist" data-kind="movies">${rankSeq(movies)}</div>
-              <h2 class="subheading">Unranked <span class="note">${unrankedMovies.length} movies · drag up to rank</span></h2>
-              <div class="unwatchedlist" data-kind="movie-pool">${unrankedMovies.map((t) => `<div class="row drag" data-drag data-title="${t}">
-                <span class="rank">–</span>
-                <span class="cellbox unwatched"><span class="title">${t}</span></span>
-                ${gripHtml(`${t}, not ranked,`, "drag into the rankings")}
-              </div>`).join("")}</div>
+              <h2 class="subheading">Unranked <span class="note">${unrankedMovies.length} movie${unrankedMovies.length === 1 ? "" : "s"} · drag up to rank</span></h2>
+              <div class="unwatchedlist" data-kind="movie-pool">${unrankedMovies.map((t) => poolRow(t)).join("")}</div>
             </div>
             ${comingUpPanel(upMovies, "movies")}
           </div>
           <div class="stack">
-            <div class="panel"><h2>Shows ${avgChip(shows)}<button class="avgchip cardbtn" data-card="shows" title="make a shareable top-10 image">top 10 card</button>${shows.length ? `<button class="avgchip cardbtn" data-card="shows-all" title="make a shareable image of the whole ranked list">full list card</button>` : ""}<span class="note">${shows.length} ranked</span></h2>
+            <div class="panel"><h2>Shows ${avgChip(shows)}<button class="avgchip cardbtn" data-card="shows" title="make a shareable top-10 image">top 10 card</button>${shows.length ? `<button class="avgchip cardbtn" data-card="shows-all" title="make a shareable image of the whole ranked list">full list card</button>` : ""}<span class="note">${shows.length} ranked · ${how}</span></h2>
               <div class="ranklist" data-kind="shows">${rankSeq(shows)}</div>
-              <h2 class="subheading">Haven't seen <span class="note">${unwatchedShows.length} shows · guesses don't count · drag up to rank</span></h2>
-              <div class="unwatchedlist" data-kind="show-pool">${unwatchedShows.map((t) => `<div class="row drag" data-drag data-title="${t}">
-                <span class="rank">–</span>
-                <span class="cellbox${guesses[t] != null ? "" : " unwatched"}"${guesses[t] != null ? ` style="background:${ratingColor(guesses[t]).bg};color:${ratingColor(guesses[t]).ink}"` : ""}>
-                  <span class="title">${t}</span>
-                  <button class="guess" data-title="${t}" title="what I expect to rate it">${guesses[t] ?? "?"}</button>
-                </span>
-                ${gripHtml(`${t}, not ranked,`, "drag into the rankings once watched")}
-              </div>`).join("")}</div>
+              <h2 class="subheading">Haven't seen <span class="note">${unwatchedShows.length} show${unwatchedShows.length === 1 ? "" : "s"} · guesses don't count · drag up to rank</span></h2>
+              <div class="unwatchedlist" data-kind="show-pool">${unwatchedShows.map((t) => poolRow(t, true)).join("")}</div>
             </div>
             ${comingUpPanel(upShows, "shows")}
           </div>
         </div>
-        ${edited ? `<p class="fineprint">Rankings are saved in this browser only.
-          <a href="#" id="reset-edits">Start over with everything unranked</a>.</p>` : ""}
+        ${edited ? `<p class="fineprint">Rankings are saved in this browser only.</p>` : ""}
       </div>
     </div>`;
   const movieList = $("#view").querySelector('.ranklist[data-kind="movies"]');
@@ -965,11 +1009,87 @@ function renderRankings() {
     btn.addEventListener("click", () => cards[btn.dataset.card]?.()));
   $("#board-copy")?.addEventListener("click", copyBoard);
   $("#board-paste").addEventListener("click", () => openPasteBoard());
-  $("#reset-edits")?.addEventListener("click", (e) => {
-    e.preventDefault();
-    store.removeItem(EDITS_KEY);
-    location.reload();
+  $("#board-clear")?.addEventListener("click", openClearBoard);
+  $("#find").addEventListener("input", (e) => findTitles(e.target.value));
+  $("#view-btn").addEventListener("click", (e) => {
+    const opts = $("#view-opts");
+    opts.hidden = !opts.hidden;
+    e.currentTarget.setAttribute("aria-expanded", !opts.hidden);
   });
+  $("#view-opts").addEventListener("change", (e) => changeView(e.target));
+}
+
+// How the Rankings tab looks, one setting per name in this browser, like the boards. Everything
+// is in the page and CSS hides it, so a change needs no redraw and hidden covers never download.
+const VIEW_KEY = `marvelRankedView.v1${account ? `:${account.trim().toLowerCase()}` : ""}`;
+function cleanViewPrefs(raw) {
+  const p = raw && typeof raw === "object" ? raw : {};
+  const phases = p.phases !== false;
+  return {
+    phases, coming: p.coming !== false,
+    covers: typeof p.covers === "boolean" ? p.covers : !phases, // the phase lists leave room for covers
+    lists: ["movies", "shows"].includes(p.lists) ? p.lists : "both",
+  };
+}
+function loadViewPrefs() {
+  try { return cleanViewPrefs(JSON.parse(store.getItem(VIEW_KEY))); } catch { return cleanViewPrefs(); }
+}
+const viewClasses = (p) => [!p.phases && "no-phases", !p.coming && "no-coming", p.covers && "with-covers",
+  p.lists !== "both" && `only-${p.lists}`].filter(Boolean).join(" ");
+
+function viewOptions(p) {
+  const box = (name, label) => `<label><input type="checkbox" name="${name}"${p[name] ? " checked" : ""}> ${label}</label>`;
+  return `${box("phases", "Lists by phase")}${box("covers", "Covers in the rankings")}${box("coming", "Coming up")}
+    <label>Show <select name="lists">${[["both", "Movies and shows"], ["movies", "Movies only"], ["shows", "Shows only"]]
+      .map(([v, l]) => `<option value="${v}"${p.lists === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>`;
+}
+
+function changeView({ name, type, checked, value }) {
+  let saved = {};
+  try { saved = JSON.parse(store.getItem(VIEW_KEY)) ?? {}; } catch {}
+  saved[name] = type === "checkbox" ? checked : value;
+  try { store.setItem(VIEW_KEY, JSON.stringify(saved)); } catch { saveStatus("failed"); }
+  const now = cleanViewPrefs(saved);
+  $(".split").className = `split ${viewClasses(now)}`;
+  $("#view-opts [name=covers]").checked = now.covers; // follows the phase lists until set by hand
+}
+
+// Hides every ranking row whose title doesn't match; an empty search shows them all again.
+function findTitles(text) {
+  const q = text.trim().toLowerCase();
+  const rows = [...document.querySelectorAll(".rank-pane .row")];
+  $(".rank-pane").classList.toggle("finding", !!q);
+  for (const row of rows) row.hidden = !row.querySelector(".title").textContent.toLowerCase().includes(q);
+  const n = rows.filter((row) => row.offsetParent).length; // counts only the lists on screen
+  $("#find-msg").textContent = q ? `${n || "No"} title${n === 1 ? "" : "s"} found` : "";
+}
+
+// Where a title lands from its popup: the end of a rating's tier, a rank (it takes the rating of
+// the title now there) or, with neither, out of the ranking.
+function placeIn(list, item, { rating, rank }) {
+  const now = byRank(list), rest = now.filter((i) => i.title !== item.title);
+  if (rank) rating = (now[rank - 1] ?? now.at(-1)).rating;
+  const at = rank ? rank - 1 : rest.filter((i) => i.rating >= rating).length;
+  if (rating != null) rest.splice(at, 0, { ...item, rating });
+  return rest.map((i, k) => ({ ...i, rank: k + 1 }));
+}
+
+function placeTitle(title, to) {
+  const snap = snapshotState();
+  const isMovie = MOVIE_META.has(title), list = isMovie ? movies : shows;
+  const placed = placeIn(list, isMovie ? MOVIE_META.get(title) : promotedShow(title), to);
+  list.splice(0, list.length, ...placed);
+  const pool = (isMovie ? unrankedMovies : unwatchedShows).filter((t) => t !== title);
+  if (!placed.some((i) => i.title === title)) pool.unshift(title);
+  if (isMovie) unrankedMovies = pool; else unwatchedShows = pool;
+  saveEdits();
+  offerUndo(snap);
+  views[currentView]();
+  // Show where it went.
+  const row = [...document.querySelectorAll(".rank-pane [data-title]")].find((r) => r.dataset.title === title);
+  row?.scrollIntoView({ block: "center" });
+  row?.querySelector(".grip").focus({ preventScroll: true });
+  row?.classList.add("landed");
 }
 
 // Share card: the top 10 movies drawn onto a canvas — poster, title, rating
@@ -1219,14 +1339,14 @@ function openShareCard(items, subtitle, filename, limit = 10, full = false) {
 // scores for movies.
 function openDetail(title) {
   const isMovie = MOVIE_META.has(title);
-  const item = (isMovie ? movies : shows).find((x) => x.title === title);
+  const list = isMovie ? movies : shows;
+  const item = list.find((x) => x.title === title);
   const meta = item ?? MOVIE_META.get(title) ?? SHOW_META.get(title) ?? UNWATCHED_META.get(title)
     ?? LEGACY_META.get(title);
   if (!meta) return;
 
   let status;
   if (item) {
-    const list = isMovie ? movies : shows;
     const c = ratingColor(item.rating);
     status = `<div class="bigscore" style="background:${c.bg};color:${c.ink}">${item.rating}</div>
       <div class="rankline">#${item.rank} of ${list.length} ${isMovie ? "movies" : "shows"}</div>`;
@@ -1242,6 +1362,16 @@ function openDetail(title) {
   if (isMovie && IMDB[title]) facts.push(`IMDb ${IMDB[title].rating} · ${IMDB[title].votes.toLocaleString()} votes`);
   if (isMovie && RT[title]) facts.push(`Tomatometer ${RT[title].critics}% · audience ${RT[title].audience}%`);
 
+  // Legacy seasons can only be rated once they are added.
+  const last = list.length + (item ? 0 : 1);
+  const rate = !item && !isMovie && !unwatchedShows.includes(title) ? "" : `
+    <div class="ratepick" role="group" aria-label="My rating">${Array.from({ length: 11 }, (_, i) => 10 - i).map((r) =>
+      `<button class="opt${item?.rating === r ? " sel" : ""}" data-r="${r}" aria-pressed="${item?.rating === r}"
+        style="background:${RATING_COLORS[r].bg};color:${RATING_COLORS[r].ink}">${r}</button>`).join("")}<button
+        class="opt clear" data-unrank aria-label="Not ranked" title="not ranked"${item ? "" : " disabled"}>?</button></div>
+    ${last > 1 ? `<form class="placeform"><label>${item ? "Move to" : "Rank it"} # <input type="number" inputmode="numeric" min="1" max="${last}"
+      required value="${item?.rank ?? ""}"></label><button class="cmpbtn">Move</button></form>` : ""}`;
+
   const src = coverThumb(COVERS[title], 250); // shown at <= 210 px; same URL as the showcase/hero
   const opener = document.activeElement;
   const modal = document.createElement("div");
@@ -1251,6 +1381,7 @@ function openDetail(title) {
     ${src ? `<img class="detail-poster ${src.includes("logo") ? "contain" : ""}" src="${src}" alt="">` : ""}
     <h3>${title}</h3>
     ${status}
+    ${rate}
     ${facts.map((f) => `<div class="factline">${f}</div>`).join("")}
     <div class="share-actions"><button class="chip" data-close>Close</button></div>
   </div>`;
@@ -1261,17 +1392,27 @@ function openDetail(title) {
   document.addEventListener("keydown", onKey);
   modal.addEventListener("click", (e) => { if (e.target === modal) close(); });
   modal.querySelector("[data-close]").addEventListener("click", close);
+  const put = (to, same) => { close(); if (!same) placeTitle(title, to); };
+  modal.querySelector(".ratepick")?.addEventListener("click", (e) => {
+    const opt = e.target.closest(".opt");
+    if (opt) put(opt.dataset.r ? { rating: Number(opt.dataset.r) } : {}, item && opt.dataset.r === String(item.rating));
+  });
+  modal.querySelector(".placeform")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const rank = e.target.querySelector("input").valueAsNumber;
+    put({ rank }, rank === item?.rank);
+  });
   modal.querySelector("[data-close]").focus();
 }
 
 document.addEventListener("click", (e) => {
-  const card = e.target.closest(".card[data-detail]");
-  if (card) openDetail(card.dataset.detail);
+  const card = e.target.closest("[data-detail]");
+  if (card && !e.target.closest("button")) openDetail(card.dataset.detail);
 });
 document.addEventListener("keydown", (e) => {
-  if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".card[role=button][data-detail]")) {
+  if ((e.key === "Enter" || e.key === " ") && e.target.matches?.(".card[role=button][data-detail], [data-detail] .grip")) {
     e.preventDefault();
-    openDetail(e.target.dataset.detail);
+    openDetail(e.target.closest("[data-detail]").dataset.detail);
   }
 });
 
@@ -1942,11 +2083,10 @@ function renderRoster(cfg) {
           <div class="card" style="--phase:${e.color}">
             ${e.img ? `<img src="${e.thumb ?? e.img}" alt="" loading="lazy">` : `<span class="noimg">${e.name.slice(0, 2).toUpperCase()}</span>`}
             <span class="meta">
-              <span class="name">${e.name}</span>
+              <span class="name grip" ${gripAttrs(`${e.name}, ${rank === "–" ? "not ranked" : `number ${rank}`},`)}>${e.name}</span>
               <span class="era">${e.sub}</span>
             </span>
           </div>
-          ${gripHtml(`${e.name}, ${rank === "–" ? "not ranked" : `number ${rank}`},`, "drag, or use the arrow keys, to reorder")}
         </div>`;
   };
   $("#view").innerHTML = `
@@ -2330,22 +2470,13 @@ async function copyBoard() {
   $("#board-msg").textContent = "Copied ✓ Sign in to the other account and tap Paste rankings.";
 }
 
-// Paste dialog. With copyText it shows that text to copy by hand instead (the clipboard was refused).
-function openPasteBoard(copyText) {
+// A popup over the board; Escape, Back, Cancel and a tap outside close it.
+function boardDialog(label, html) {
   const opener = document.activeElement;
   const modal = document.createElement("div");
   modal.className = "share-modal";
-  asDialog(modal, copyText ? "Copy my rankings" : "Paste rankings");
-  modal.innerHTML = `<div class="share-box pastebox">
-    <h3>${copyText ? "Copy my rankings" : "Paste rankings"}</h3>
-    <textarea class="cmptext" rows="4" ${copyText ? "readonly" : `maxlength="${SHARE_MAX}" placeholder="paste the text from Copy my rankings"`}
-      aria-label="Rankings text" spellcheck="false" autocapitalize="off"></textarea>
-    <p class="fineprint" role="status">${copyText ? "This browser blocked the copy. Select all of this text and copy it." : ""}</p>
-    <div class="share-actions">
-      ${copyText ? "" : `<button class="cmpbtn" data-replace disabled>Use these rankings</button>`}
-      <button class="cmpbtn" data-close>${copyText ? "Close" : "Cancel"}</button>
-    </div>
-  </div>`;
+  asDialog(modal, label);
+  modal.innerHTML = `<div class="share-box pastebox"><h3>${label}</h3>${html}</div>`;
   document.body.appendChild(modal);
   const close = () => { modal.remove(); watcher.destroy(); document.removeEventListener("keydown", onKey); opener?.focus(); };
   const watcher = onBackPress(close);
@@ -2353,6 +2484,68 @@ function openPasteBoard(copyText) {
   document.addEventListener("keydown", onKey);
   modal.addEventListener("click", (e) => { if (e.target === modal) close(); });
   modal.querySelector("[data-close]").addEventListener("click", close);
+  return { modal, close };
+}
+
+// Ranked titles go back to their pools in release order. Expected ratings, character and
+// franchise lists and added legacy seasons stay.
+function clearRankings(kind) {
+  const snap = snapshotState();
+  if (kind !== "shows") {
+    movies.length = 0;
+    unrankedMovies = byRelease([...MOVIE_META.values()]);
+  }
+  if (kind !== "movies") {
+    unwatchedShows = byRelease([...shows.map((s) => s.title), ...unwatchedShows].map(promotedShow));
+    shows.length = 0;
+  }
+  saveEdits();
+  offerUndo(snap);
+}
+
+function openClearBoard() {
+  const counts = { movies: movies.length, shows: shows.length, both: movies.length + shows.length };
+  const { modal, close } = boardDialog("Clear rankings", `
+    <div class="clearpick" role="group" aria-label="What to clear">
+      ${[["movies", "Movies"], ["shows", "Shows"], ["both", "Both"]].map(([kind, label]) =>
+        `<button class="cmpbtn" data-kind="${kind}" aria-pressed="false"${counts[kind] ? "" : " disabled"}>${label}</button>`).join("")}
+    </div>
+    <p class="fineprint" role="status">Pick what to clear.</p>
+    <div class="share-actions">
+      <button class="cmpbtn danger" data-clear disabled>Clear</button>
+      <button class="cmpbtn" data-close>Cancel</button>
+    </div>`);
+  const go = modal.querySelector("[data-clear]");
+  let kind = null;
+  modal.querySelector(".clearpick").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-kind]");
+    if (!btn) return;
+    kind = btn.dataset.kind;
+    modal.querySelectorAll("[data-kind]").forEach((b) => b.setAttribute("aria-pressed", b === btn));
+    const n = counts[kind];
+    modal.querySelector("[role=status]").textContent = `This will clear ${n} ranking${n === 1 ? "" : "s"}. Every title goes back to the unranked list; expected ratings and character lists stay.`;
+    go.disabled = false;
+    go.textContent = `Clear ${n} ranking${n === 1 ? "" : "s"}`;
+  });
+  go.addEventListener("click", () => {
+    close();
+    clearRankings(kind);
+    views[currentView]();
+    $("#board-paste")?.focus(); // the redraw replaced the button that opened this
+  });
+  modal.querySelector("[data-kind]:not([disabled])").focus();
+}
+
+// Paste dialog. With copyText it shows that text to copy by hand instead (the clipboard was refused).
+function openPasteBoard(copyText) {
+  const { modal, close } = boardDialog(copyText ? "Copy my rankings" : "Paste rankings", `
+    <textarea class="cmptext" rows="4" ${copyText ? "readonly" : `maxlength="${SHARE_MAX}" placeholder="paste the text from Copy my rankings"`}
+      aria-label="Rankings text" spellcheck="false" autocapitalize="off"></textarea>
+    <p class="fineprint" role="status">${copyText ? "This browser blocked the copy. Select all of this text and copy it." : ""}</p>
+    <div class="share-actions">
+      ${copyText ? "" : `<button class="cmpbtn" data-replace disabled>Use these rankings</button>`}
+      <button class="cmpbtn" data-close>${copyText ? "Close" : "Cancel"}</button>
+    </div>`);
   const box = modal.querySelector("textarea");
   box.focus();
   if (copyText) { box.value = copyText; box.select(); return; }

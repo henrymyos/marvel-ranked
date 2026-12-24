@@ -1,4 +1,4 @@
-// Arrow keys on a drag handle: one step at a time, across lists only at the ends,
+// Arrow keys on a focused title or tier line: one step at a time, across lists only at the ends,
 // and a tier line never jumps another tier line.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -63,6 +63,7 @@ test("after a redraw, focus stays in the list that moved (movies and shows share
     shows = list("10", "Loki", "9", "Echo");
     for (const l of [movies, shows]) {
       l.addEventListener = (type, fn) => { l[type] = fn; };
+      l.closest = () => null; // no search running
       for (const row of l.kids) {
         row.grip = { closest: (s) => (s === ".grip" ? row.grip : row), focus: () => { focused = row; } };
         row.querySelector = () => row.grip;
