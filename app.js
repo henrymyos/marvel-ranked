@@ -619,6 +619,15 @@ function moveRow(row, lists, down) {
   return true;
 }
 
+// Pixels to scroll after `ms` with a dragged row held near the top or bottom of the
+// screen: faster the closer to the edge, 0 away from it. By time, not by frame, so a
+// slow phone scrolls as fast as a quick one.
+const DRAG_EDGE = 80;
+function dragScrollStep(y, height, ms) {
+  const into = y < DRAG_EDGE ? y - DRAG_EDGE : y > height - DRAG_EDGE ? y - height + DRAG_EDGE : 0;
+  return Math.max(-1, Math.min(1, into / DRAG_EDGE)) * Math.min(ms, 100);
+}
+
 // Rows drag freely across the given containers (ranked list and, for shows,
 // the unwatched list). Tier separators stay confined to the first container.
 function makeDraggable(containers, onCommit) {
@@ -648,8 +657,27 @@ function makeDraggable(containers, onCommit) {
       row.classList.add("dragging");
       const home = row.parentElement, after = row.nextElementSibling;
       const isTier = row.dataset.tier !== undefined;
+      // Held at a screen edge, the page scrolls under the row: on a phone the pool is
+      // several screens below the top of the rankings. Not before the finger has really
+      // moved, so a tap on a grip at the edge stays a tap.
+      let at = e, frame = 0, last = 0;
+      const edgeScroll = (now) => {
+        const y = scrollY;
+        scrollBy(0, dragScrollStep(at.clientY, innerHeight, Math.max(0, now - last)));
+        last = now;
+        if (scrollY !== y) place(at);
+        frame = requestAnimationFrame(edgeScroll);
+      };
       const onMove = (ev) => {
         if (ev.pointerId !== e.pointerId) return; // a second finger isn't this drag
+        at = ev;
+        place(ev);
+        if (!frame && Math.abs(ev.clientY - e.clientY) > 8) {
+          last = performance.now();
+          frame = requestAnimationFrame(edgeScroll);
+        }
+      };
+      const place = (ev) => {
         // Pick the container under the pointer, then insert before the first
         // non-dragged row whose midpoint is below it. The fixed 10-header is
         // excluded, so nothing lands above it.
@@ -681,6 +709,7 @@ function makeDraggable(containers, onCommit) {
       };
       const finish = (ev) => {
         if (ev.pointerId !== e.pointerId) return;
+        cancelAnimationFrame(frame);
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", finish);
         window.removeEventListener("pointercancel", finish);
