@@ -38,6 +38,8 @@ After one visit the site opens without a connection (`sw.js`, network first, the
 
 The Compare tab (`#compare`) puts two boards side by side, read-only: your own, the other names signed in on this browser, Henry's published list (`HENRY`), and snapshots added from a share link. "Copy share link" encodes your movie and show rankings (not guesses or roster orders) in the link's `#add=` hash; opening it fills the add form, and "Add" saves a dated snapshot in `marvelRankedFriends.v1`. Snapshots never update on their own: paste a newer link with the same name to refresh one. Pasted codes are size-capped and only known titles with 0–10 ratings are kept; "It's mine" turns a link into your own board on a new phone or browser; it only shows while this browser has no saved board for that name (or an empty one), so a link never replaces a ranking. Otherwise Compare never writes any board (`tests/compare.test.mjs`).
 
+"Copy my rankings" and "Paste rankings" (top of the Rankings tab) move a whole board to another name or browser: movies, shows, expected ratings, roster orders and added legacy seasons, as the same kind of code with no name or date in it. Pasting shows what was found and what it replaces, and nothing changes until "Replace my rankings" is pressed (then 5 s of Undo). Unknown titles and bad ratings are dropped; a share link works too and leaves the expected ratings and roster orders alone (`tests/copy-board.test.mjs`).
+
 The Stats tab's "Your year in Marvel" lists one release year's rated movies and shows together, with a shareable card.
 
 ## Tests

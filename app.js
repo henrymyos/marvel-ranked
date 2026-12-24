@@ -312,13 +312,23 @@ const nothingToLose = () => store.getItem(EDITS_KEY) === null || (!movies.length
 
 function adoptBoard(board) {
   if (!nothingToLose()) return false;
+  replaceBoard(board);
+  return true;
+}
+
+// Without guesses (a share link carries none) the ones here stay.
+function replaceBoard(board) {
   // Undoing over the example board leaves an empty one, not the example as theirs.
   const before = { ...snapshotState(), ...(demoMode && { movies: [], shows: [], unwatched: [] }) };
+  // Guesses first: they carry the legacy store, which applyPack reads.
+  if (board.guesses) {
+    guesses = board.guesses;
+    legacyPromoted = guesses[LEGACY_STORE] ?? {};
+  }
   applyPack({ movies: board.movies, shows: board.shows, unwatched: [] });
   showcase = false;
   saveEdits();
   offerUndo(before);
-  return true;
 }
 
 function saveEdits() {
@@ -899,6 +909,11 @@ function renderRankings() {
         ${releaseGallery([...shows, ...unwatchedShows.map(promotedShow)], "Shows")}
       </div>
       <div class="rank-pane">
+        <div class="boardbar">
+          ${boardIsEmpty(ownBoard()) ? "" : `<button class="cmpbtn" id="board-copy">Copy my rankings</button>`}
+          <button class="cmpbtn" id="board-paste">Paste rankings</button>
+          <span class="fineprint" id="board-msg" role="status"></span>
+        </div>
         <div class="grid-2">
           <div class="stack">
             <div class="panel"><h2>Movies ${avgChip(movies)}<button class="avgchip cardbtn" data-card="movies" title="make a shareable top-10 image">top 10 card</button>${movies.length ? `<button class="avgchip cardbtn" data-card="movies-all" title="make a shareable image of the whole ranked list">full list card</button>` : ""}<span class="note">${movies.length} ranked · drag to re-rank</span></h2>
@@ -948,6 +963,8 @@ function renderRankings() {
   };
   $("#view").querySelectorAll("button.cardbtn").forEach((btn) =>
     btn.addEventListener("click", () => cards[btn.dataset.card]?.()));
+  $("#board-copy")?.addEventListener("click", copyBoard);
+  $("#board-paste").addEventListener("click", () => openPasteBoard());
   $("#reset-edits")?.addEventListener("click", (e) => {
     e.preventDefault();
     store.removeItem(EDITS_KEY);
@@ -2253,6 +2270,110 @@ function renderVillains() {
   });
 }
 
+// ---- Copy / paste: a whole board as text, to move it to another name or browser ----
+// The text is a share code plus the guesses, without the name or date.
+const ROSTERS = {
+  __spiderman: () => SPIDERMAN_MOVIES, __xmen: () => XMEN_MOVIES.map(([t]) => t),
+  __heroes: () => HEROES.map((c) => c.name), __villains: () => VILLAINS.map((c) => c.name),
+};
+
+// Untrusted guesses -> only titles and characters this site knows.
+function knownGuesses(raw) {
+  const out = {};
+  for (const [k, v] of Object.entries(cleanGuesses(raw))) {
+    if (Object.hasOwn(ROSTERS, k)) {
+      const known = new Set(ROSTERS[k]());
+      const order = Array.isArray(v) ? [...new Set(v)].filter((t) => known.has(t)) : [];
+      if (order.length) out[k] = order;
+    } else if (k === LEGACY_STORE) {
+      out[k] = Object.fromEntries(Object.entries(v).filter(([t]) => LEGACY_META.has(t)));
+    } else if (okRating(v) && (MOVIE_META.has(k) || ALL_SHOW_TITLES.has(k) || UPCOMING.includes(k))) out[k] = v;
+  }
+  return out;
+}
+
+// The example top 10 isn't anybody's board, so it is never copied or counted.
+const ownBoard = () => ({ movies: demoMode ? [] : packOf(movies), shows: demoMode ? [] : packOf(shows), guesses: knownGuesses(guesses) });
+const boardIsEmpty = (b) => !boardCounts(b);
+
+const boardText = (b) => toB64(JSON.stringify({
+  v: 1, m: b.movies.map((e) => [e.t, e.r]), s: b.shows.map((e) => [e.t, e.r]), g: b.guesses,
+}));
+
+// Takes copied rankings or a share link (which has no guesses). Returns { movies, shows, guesses? } or null.
+function parseBoardText(text) {
+  const raw = decodeShare(text);
+  if (!raw) return null;
+  const board = cleanBoard({ movies: raw.m, shows: raw.s });
+  if (raw.g !== undefined) board.guesses = knownGuesses(raw.g);
+  return boardIsEmpty(board) ? null : board;
+}
+
+function boardCounts({ movies, shows, guesses = {} }) {
+  const lists = Object.keys(ROSTERS).filter((k) => guesses[k]).length;
+  const expected = Object.values(guesses).filter(okRating).length;
+  const legacy = Object.values(guesses[LEGACY_STORE] ?? {}).filter((r) => r === null).length; // added, not ranked yet
+  return [[movies.length, "movie"], [shows.length, "show"], [legacy, "added legacy season"], [lists, "character or franchise list"], [expected, "expected rating"]]
+    .filter(([n]) => n).map(([n, what]) => `${n} ${what}${n === 1 ? "" : "s"}`).join(", ");
+}
+
+function pastePreview(got, mine) {
+  const lost = got.guesses ? mine : { ...mine, guesses: {} };
+  const n = lost.movies.length + lost.shows.length, counts = boardCounts(lost);
+  return `Found ${boardCounts(got)}. ${!counts ? "Nothing is ranked here yet, so nothing is replaced."
+    : `This will replace your ${n ? `${n} ranking${n === 1 ? "" : "s"} here (${counts})` : `${counts} here`}.`}`;
+}
+
+async function copyBoard() {
+  const text = boardText(ownBoard());
+  try { await navigator.clipboard.writeText(text); } catch { return openPasteBoard(text); }
+  $("#board-msg").textContent = "Copied ✓ Sign in to the other account and tap Paste rankings.";
+}
+
+// Paste dialog. With copyText it shows that text to copy by hand instead (the clipboard was refused).
+function openPasteBoard(copyText) {
+  const opener = document.activeElement;
+  const modal = document.createElement("div");
+  modal.className = "share-modal";
+  asDialog(modal, copyText ? "Copy my rankings" : "Paste rankings");
+  modal.innerHTML = `<div class="share-box pastebox">
+    <h3>${copyText ? "Copy my rankings" : "Paste rankings"}</h3>
+    <textarea class="cmptext" rows="4" ${copyText ? "readonly" : `maxlength="${SHARE_MAX}" placeholder="paste the text from Copy my rankings"`}
+      aria-label="Rankings text" spellcheck="false" autocapitalize="off"></textarea>
+    <p class="fineprint" role="status">${copyText ? "This browser blocked the copy. Select all of this text and copy it." : ""}</p>
+    <div class="share-actions">
+      ${copyText ? "" : `<button class="cmpbtn" data-replace disabled>Use these rankings</button>`}
+      <button class="cmpbtn" data-close>${copyText ? "Close" : "Cancel"}</button>
+    </div>
+  </div>`;
+  document.body.appendChild(modal);
+  const close = () => { modal.remove(); watcher.destroy(); document.removeEventListener("keydown", onKey); opener?.focus(); };
+  const watcher = onBackPress(close);
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  modal.addEventListener("click", (e) => { if (e.target === modal) close(); });
+  modal.querySelector("[data-close]").addEventListener("click", close);
+  const box = modal.querySelector("textarea");
+  box.focus();
+  if (copyText) { box.value = copyText; box.select(); return; }
+  const go = modal.querySelector("[data-replace]");
+  let got = null;
+  box.addEventListener("input", () => {
+    got = parseBoardText(box.value);
+    const mine = ownBoard();
+    go.disabled = !got;
+    go.textContent = got && !boardIsEmpty(mine) ? "Replace my rankings" : "Use these rankings";
+    modal.querySelector("[role=status]").textContent = got ? pastePreview(got, mine)
+      : box.value.trim() ? "That isn't a copied Marvel Ranked ranking. Copy it again and paste all of it." : "";
+  });
+  go.addEventListener("click", () => {
+    close();
+    replaceBoard(got);
+    views[currentView]();
+    $("#board-paste")?.focus(); // the redraw replaced the button that opened this
+  });
+}
+
 // ---- Compare: two boards side by side, read-only ----
 // Other boards come from the other names signed in on this browser, Henry's
 // published list (HENRY), or snapshots pasted in from a share link. Nothing
@@ -2292,15 +2413,21 @@ function shareCode(name, board, date) {
 }
 
 // Pasted text is untrusted: a share link or a bare code, size-capped and
-// shape-checked. Returns { name, date, movies, shows } or null.
-function parseShareCode(text) {
+// shape-checked. Returns the raw payload or null; its lists still need cleaning.
+function decodeShare(text) {
   text = String(text ?? "").trim();
   if (!text || text.length > SHARE_MAX) return null;
   const code = text.match(/(?:^|[#?&])add=([A-Za-z0-9_-]+)/)?.[1] ?? text;
   if (!/^[A-Za-z0-9_-]+$/.test(code)) return null;
   let raw;
   try { raw = JSON.parse(fromB64(code)); } catch { return null; }
-  if (!raw || typeof raw !== "object" || raw.v !== 1) return null;
+  return raw && typeof raw === "object" && raw.v === 1 ? raw : null;
+}
+
+// Returns { name, date, movies, shows } or null.
+function parseShareCode(text) {
+  const raw = decodeShare(text);
+  if (!raw) return null;
   const board = cleanBoard({ movies: raw.m, shows: raw.s });
   if (!board.movies.length && !board.shows.length) return null;
   const name = typeof raw.n === "string" && VALID_USER.test(raw.n.trim()) ? raw.n.trim() : "";
