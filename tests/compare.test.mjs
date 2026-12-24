@@ -226,3 +226,13 @@ test("a link becomes your own board only where no ranking is saved", () => {
   assert.deepEqual(run({ e: "{}" }, [], false), [true, [["apply", 1], ["save"], ["undo", 0]]]);
   assert.deepEqual(run({}, ["Thor"], false), [true, [["apply", 1], ["save"], ["undo", 1]]]);
 });
+
+test("taste match: the share of title pairs both boards put in the same order", () => {
+  const list = (s) => [...s].map((t) => ({ t, r: 5 }));
+  const match = (a, b) => C.compareSummary(C.compareRows(list(a), list(b))).match;
+  assert.equal(match("ABCDE", "ABCDE"), 100);
+  assert.equal(match("ABCDE", "EDCBA"), 0);
+  assert.equal(match("ABCDE", "BACDE"), 90, "one of ten pairs swapped");
+  assert.equal(match("ABCDEX", "YABCDE"), 100, "titles only one ranked don't count");
+  assert.equal(match("ABCD", "ABCD"), null, "too few shared titles");
+});

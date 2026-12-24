@@ -2328,9 +2328,13 @@ function compareRows(a, b) {
 }
 
 const FAR_GAP = 10;
+const MATCH_MIN = 5; // fewer shared titles say too little about anyone's taste
 function compareSummary(rows) {
   const both = rows.filter((r) => r.gap != null);
+  // Of every two titles both ranked, how often both put the same one higher (50 = coin flip).
+  const pairs = both.flatMap((x, i) => both.slice(i + 1).map((y) => (x.a.rank < y.a.rank) === (x.b.rank < y.b.rank)));
   return {
+    match: both.length >= MATCH_MIN ? Math.round((pairs.filter(Boolean).length / pairs.length) * 100) : null,
     shared: both.length,
     avgGap: both.length ? avg(both.map((r) => Math.abs(r.gap))) : null,
     far: both.filter((r) => Math.abs(r.gap) >= FAR_GAP).length,
@@ -2381,7 +2385,8 @@ function renderCompare() {
     const summary = s.shared
       ? `${s.shared} ranked by both · average gap ${fmt(s.avgGap)} place${s.avgGap === 1 ? "" : "s"} · ${s.far} ${FAR_GAP}+ apart`
       : "No titles ranked by both yet";
-    body = `<p class="cmpsum">${summary}${s.onlyA || s.onlyB ? ` · only ${nameA}: ${s.onlyA} · only ${nameB}: ${s.onlyB}` : ""}</p>
+    body = `${s.match == null ? "" : `<p class="cmpmatch"><b>${s.match}% taste match</b> Pick any two of these: that's how often both boards put the same one higher.</p>`}
+      <p class="cmpsum">${summary}${s.onlyA || s.onlyB ? ` · only ${nameA}: ${s.onlyA} · only ${nameB}: ${s.onlyB}` : ""}</p>
       <p class="cmpsum">Top 3 · ${nameA}: ${top3(A)} · ${nameB}: ${top3(B)}</p>
       ${s.splits.length ? `<p class="cmpsum">Biggest splits · ${s.splits.map((r) => `${esc(r.t)} (#${r.a.rank} vs #${r.b.rank})`).join(" · ")}</p>` : ""}
       <div class="cmprow cmphead"><span class="cmpname">${nameA}</span><span class="title"></span><span class="cmpname">${nameB}</span><span class="cmpgap">Gap</span></div>
