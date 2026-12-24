@@ -1054,12 +1054,20 @@ function changeView({ name, type, checked, value }) {
   $("#view-opts [name=covers]").checked = now.covers; // follows the phase lists until set by hand
 }
 
+// "spiderman", "x men" and "deadpool and wolverine" find their titles: punctuation doesn't
+// count, and each word may stand anywhere in the title.
+const findWords = (s) => s.toLowerCase().normalize("NFD").replace(/&/g, " and ").replace(/[^a-z0-9\s]/g, "").split(/\s+/).filter(Boolean);
+const titleMatches = (title, text) => {
+  const hay = findWords(title).join(" ");
+  return findWords(text).every((w) => hay.includes(w));
+};
+
 // Hides every ranking row whose title doesn't match; an empty search shows them all again.
 function findTitles(text) {
-  const q = text.trim().toLowerCase();
+  const q = text.trim();
   const rows = [...document.querySelectorAll(".rank-pane .row")];
   $(".rank-pane").classList.toggle("finding", !!q);
-  for (const row of rows) row.hidden = !row.querySelector(".title").textContent.toLowerCase().includes(q);
+  for (const row of rows) row.hidden = !titleMatches(row.querySelector(".title").textContent, q);
   const n = rows.filter((row) => row.offsetParent).length; // counts only the lists on screen
   $("#find-msg").textContent = q ? `${n || "No"} title${n === 1 ? "" : "s"} found` : "";
 }
