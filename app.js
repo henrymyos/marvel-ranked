@@ -2635,5 +2635,9 @@ function openFromHash() {
 window.addEventListener("hashchange", () => { if (!openFromHash()) showView("rankings"); });
 if (!openFromHash()) renderRankings();
 
+// A picture that can't load (no signal, a cover host that is down) leaves its blank box, not a
+// broken-image icon. Only where the title is written beside it: those have an empty alt.
+document.addEventListener("error", (e) => { if (e.target.alt === "") e.target.style.visibility = "hidden"; }, true);
+
 // Offline copy of the site (sw.js); the boards are on this device already.
 navigator.serviceWorker?.register("sw.js").catch(() => {});
