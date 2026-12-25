@@ -9,7 +9,8 @@ const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
 test("a double tap, a held arrow or a held Enter answers one matchup", () => {
   let now = 0;
   let onKey, back, disarmed = false;
-  const el = () => ({ addEventListener: () => {}, focus: () => {} });
+  const clicks = {};
+  const el = (sel) => ({ addEventListener: (_, f) => { clicks[sel] = f; }, focus: () => {} });
   const modal = { innerHTML: "", querySelector: el, querySelectorAll: () => [], contains: () => false, remove: () => { modal.gone = true; } };
   const ctx = vm.createContext({
     performance: { now: () => now },
@@ -38,6 +39,21 @@ test("a double tap, a held arrow or a held Enter answers one matchup", () => {
   assert.equal(played(), 1);
   press(3000);
   assert.equal(played(), 2);
+
+  // Undo asks the last matchup again, picks and skips alike, until nothing is left.
+  const asked = () => [...modal.innerHTML.matchAll(/data-key="(.)"/g)].map((m) => m[1]).join();
+  const third = asked();
+  now = 4000;
+  clicks[".h2hskip"]();
+  clicks[".h2hback"]();
+  assert.equal(asked(), third);
+  assert.equal(played(), 2);
+  clicks[".h2hback"]();
+  assert.equal(played(), 1);
+  assert.doesNotMatch(modal.innerHTML, /h2hback" disabled/);
+  clicks[".h2hback"]();
+  assert.equal(played(), 0);
+  assert.match(modal.innerHTML, /h2hback" disabled/);
 
   // Enter on a focused button is the browser's click, so a held one has to be cancelled.
   const enterCancelled = (repeat) => {

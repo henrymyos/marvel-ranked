@@ -298,11 +298,12 @@ button.cardbtn:hover { color: var(--text-primary); }
 }
 .h2hname { font-size: 13px; font-weight: 600; margin-top: 7px; padding: 0 6px; }
 .h2hsub { font-size: 12px; font-weight: 600; padding: 0 6px; }
-.h2hskip {
+.h2hskip, .h2hback {
   background: none; border: none; font: inherit; font-size: 12px;
-  color: var(--text-muted); cursor: pointer; margin-top: 10px; text-decoration: underline;
+  color: var(--text-muted); cursor: pointer; min-height: 44px; padding: 0 10px; text-decoration: underline;
 }
-.h2hskip:hover { color: var(--text-secondary); }
+.h2hback[disabled] { visibility: hidden; }
+.h2hskip:hover, .h2hback:hover { color: var(--text-secondary); }
 /* Reserves its line, so the box doesn't jump between matchups */
 .h2hflash { min-height: 18px; font-size: 12px; color: var(--text-secondary); margin-top: 8px; }
 .h2hdone { margin-top: 8px; }

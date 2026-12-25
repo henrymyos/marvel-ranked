@@ -2143,7 +2143,7 @@ const h2hStep = (matches) => 20 + 60 / (1 + matches);
 // A head-to-head redraw replaces every button. The arrow keys pick from
 // anywhere in the popup, so whoever is on Apply, Cancel or skip stays there;
 // after a pick (or from outside) focus goes to the new matchup's first pick.
-const H2H_KEEP_FOCUS = ["[data-apply]", "[data-cancel]", ".h2hskip"];
+const H2H_KEEP_FOCUS = ["[data-apply]", "[data-cancel]", ".h2hskip", ".h2hback"];
 function h2hKeptFocus(active, modal) {
   return active && modal.contains(active) ? H2H_KEEP_FOCUS.find((s) => active.matches(s)) : undefined;
 }
@@ -2151,16 +2151,18 @@ function h2hKeptFocus(active, modal) {
 function openHeadToHead(cfg, order) {
   const byKey = new Map(cfg.entries.map((e) => [e.key, e]));
   const mid = (order.length - 1) / 2;
-  const rating = new Map(order.map((k, i) => [k, 1500 + (mid - i) * H2H_SEED_SPREAD]));
-  const seen = new Map(order.map((k) => [k, 0]));
-  const streak = new Map(order.map((k) => [k, 0]));
-  const faced = new Set();
+  let rating = new Map(order.map((k, i) => [k, 1500 + (mid - i) * H2H_SEED_SPREAD]));
+  let seen = new Map(order.map((k) => [k, 0]));
+  let streak = new Map(order.map((k) => [k, 0]));
+  let faced = new Set();
   const pairKey = (a, b) => [a, b].sort().join("|");
   const standing = () => [...rating.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
   const pick = (xs) => xs[Math.floor(Math.random() * xs.length)];
   let rounds = 0;
   let pair = null;
   let askedAt = 0; // when the matchup on screen was drawn
+  const taken = []; // everything as it was before each answer, so a wrong tap can be taken back
+  const remember = () => taken.push({ rating: new Map(rating), seen: new Map(seen), streak: new Map(streak), faced: new Set(faced), rounds, pair });
 
   // Ask about the least-seen entry, against a neighbour in the current
   // standing: those are the pairs whose answer actually reorders anything.
@@ -2214,6 +2216,7 @@ function openHeadToHead(cfg, order) {
         }).join("")}</div>
         <button class="h2hskip">can't choose — skip</button>`
         : `<p class="fineprint h2hdone">Every matchup has been played. That order is as settled as it gets.</p>`}
+        <button class="h2hback"${taken.length ? "" : " disabled"}>undo last answer</button>
         <p class="h2hflash">${flash}</p>
         <div class="share-actions">
           <button class="chip" data-apply${rounds ? "" : " disabled"}>${rounds ? `Apply — ${rounds} matchup${rounds === 1 ? "" : "s"}` : "Apply"}</button>
@@ -2222,7 +2225,12 @@ function openHeadToHead(cfg, order) {
       </div>`;
     modal.querySelectorAll(".h2hpick").forEach((btn) =>
       btn.addEventListener("click", () => choose(btn.dataset.key)));
+    modal.querySelector(".h2hback").addEventListener("click", () => {
+      ({ rating, seen, streak, faced, rounds, pair } = taken.pop());
+      draw();
+    });
     modal.querySelector(".h2hskip")?.addEventListener("click", () => {
+      remember();
       faced.add(pairKey(a, b));
       pair = nextPair();
       draw();
@@ -2238,6 +2246,7 @@ function openHeadToHead(cfg, order) {
     // The next matchup lands under the finger: a double tap would rate a pair nobody has read.
     if (performance.now() - askedAt < 300) return;
     const loser = pair[0] === winner ? pair[1] : pair[0];
+    remember();
     faced.add(pairKey(winner, loser));
     const rw = rating.get(winner), rl = rating.get(loser);
     // How surprising the result was: beating something well above you moves
