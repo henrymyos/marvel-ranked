@@ -1477,9 +1477,17 @@ function statTile({ label, value, dotRating, sub }) {
 const statsFilter = { dist: "both", year: "both" };
 const filterSets = { movies: () => movies, shows: () => shows, both: () => [...movies, ...shows] };
 
+// A toggle redraws the whole page, itself included: hand keyboard focus to its replacement.
+$("#view").addEventListener("click", (e) => {
+  const used = e.target.closest?.(".segbtn");
+  if (!used) return;
+  const same = Object.entries(used.dataset).map(([k, v]) => `[data-${k}="${v}"]`).join("");
+  $(`#view .segbtn${same}`)?.focus({ preventScroll: true });
+});
+
 function segControl(chart) {
   return `<span class="seg">${Object.keys(filterSets).map((p) =>
-    `<button class="segbtn${statsFilter[chart] === p ? " active" : ""}" data-chart="${chart}" data-pick="${p}">${p}</button>`).join("")}</span>`;
+    `<button class="segbtn${statsFilter[chart] === p ? " active" : ""}" data-chart="${chart}" data-pick="${p}" aria-pressed="${statsFilter[chart] === p}">${p}</button>`).join("")}</span>`;
 }
 
 const NOTHING_RANKED = `<div class="panel"><h2>Nothing ranked yet</h2>
@@ -1594,7 +1602,7 @@ function yearPanel() {
 
 function levelControl(kind, levels, label) {
   return `<span class="seg">${levels.map((n) =>
-    `<button class="segbtn${streakLevel[kind] === n ? " active" : ""}" data-streak="${kind}" data-level="${n}">${label(n)}</button>`)
+    `<button class="segbtn${streakLevel[kind] === n ? " active" : ""}" data-streak="${kind}" data-level="${n}" aria-pressed="${streakLevel[kind] === n}">${label(n)}</button>`)
     .join("")}</span>`;
 }
 
@@ -1922,7 +1930,7 @@ function renderVsSource(id) {
   if (!rated.length) {
     $("#view").innerHTML = `
       <div class="vsswitch"><span class="seg">${Object.entries(VS_SOURCES).map(([sid, s]) =>
-        `<button class="segbtn${sid === id ? " active" : ""}" data-src="${sid}">${s.name}</button>`).join("")}</span></div>
+        `<button class="segbtn${sid === id ? " active" : ""}" data-src="${sid}" aria-pressed="${sid === id}">${s.name}</button>`).join("")}</span></div>
       ${NOTHING_RANKED}`;
     $("#view").querySelectorAll(".vsswitch .segbtn").forEach((btn) =>
       btn.addEventListener("click", () => { vsSource = btn.dataset.src; renderVsSource(vsSource); }));
@@ -1961,7 +1969,7 @@ function renderVsSource(id) {
     `<button type="button" class="vscol${vsSortState[id] === sid ? " active" : ""}" data-sort="${sid}" aria-pressed="${vsSortState[id] === sid}">${label}</button>`;
   $("#view").innerHTML = `
     <div class="vsswitch"><span class="seg">${Object.entries(VS_SOURCES).map(([sid, s]) =>
-      `<button class="segbtn${sid === id ? " active" : ""}" data-src="${sid}">${s.name}</button>`).join("")}</span></div>
+      `<button class="segbtn${sid === id ? " active" : ""}" data-src="${sid}" aria-pressed="${sid === id}">${s.name}</button>`).join("")}</span></div>
     <div class="tiles vstiles">${tiles.map(statTile).join("")}</div>
     <div class="grid-2 vscharts">
       <div class="panel">
