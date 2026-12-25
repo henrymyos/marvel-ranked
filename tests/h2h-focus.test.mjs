@@ -13,8 +13,8 @@ vm.runInContext(`${src};globalThis.f = h2hKeptFocus;`, ctx);
 const el = (sel) => ({ matches: (s) => s === sel });
 const modalWith = (...kids) => ({ contains: (x) => kids.includes(x) });
 
-test("keeps focus on Apply, Cancel and skip", () => {
-  for (const sel of ["[data-apply]", "[data-cancel]", ".h2hskip"]) {
+test("keeps focus on Apply, Cancel, skip and undo", () => {
+  for (const sel of ["[data-apply]", "[data-cancel]", ".h2hskip", ".h2hback"]) {
     const btn = el(sel);
     assert.equal(ctx.f(btn, modalWith(btn)), sel);
   }
