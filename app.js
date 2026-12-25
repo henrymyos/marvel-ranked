@@ -2703,9 +2703,13 @@ function comparePeople(store, me, mine) {
 function compareRows(a, b) {
   const pos = (xs) => new Map(xs.map((e, i) => [e.t, { rank: i + 1, r: e.r }]));
   const pa = pos(a), pb = pos(b);
+  // Gaps count places among the titles both ranked: against a friend's ten films, a list
+  // of forty in the very same order would read as 20 or 30 apart all the way down.
+  const place = (xs, other) => new Map(xs.filter((e) => other.has(e.t)).map((e, i) => [e.t, i]));
+  const sa = place(a, pb), sb = place(b, pa);
   return [...a.map((e) => e.t), ...b.filter((e) => !pa.has(e.t)).map((e) => e.t)].map((t) => {
     const x = pa.get(t) ?? null, y = pb.get(t) ?? null;
-    return { t, a: x, b: y, gap: x && y ? y.rank - x.rank : null };
+    return { t, a: x, b: y, gap: x && y ? sb.get(t) - sa.get(t) : null };
   });
 }
 
@@ -2773,7 +2777,7 @@ function renderCompare() {
       ${s.splits.length ? `<p class="cmpsum">Biggest splits · ${s.splits.map((r) => `${esc(r.t)} (#${r.a.rank} vs #${r.b.rank})`).join(" · ")}</p>` : ""}
       <div class="cmprow cmphead"><span class="cmpname">${nameA}</span><span class="title"></span><span class="cmpname">${nameB}</span><span class="cmpgap">Gap</span></div>
       ${rows.length ? rows.map((r) => cmpRow(r, A.short, B.short)).join("") : `<p class="fineprint">Neither has ranked any ${compareState.kind} yet.</p>`}
-      <p class="fineprint">Sorted by ${A.short === "You" ? "your" : `${nameA}'s`} ranking; titles only ${B.short === "You" ? "you" : nameB} ranked follow. Highlighted rows are ${FAR_GAP}+ places apart.
+      <p class="fineprint">Sorted by ${A.short === "You" ? "your" : `${nameA}'s`} ranking; titles only ${B.short === "You" ? "you" : nameB} ranked follow. Gaps count only titles both ranked; highlighted rows are ${FAR_GAP}+ places apart.
         Read-only: only your own board changes, on the Rankings tab.</p>`;
   }
 

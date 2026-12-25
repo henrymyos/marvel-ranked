@@ -150,10 +150,16 @@ test("rows follow the first board's order, gaps and one-sided titles", () => {
   const b = [{ t: "C", r: 9 }, { t: "D", r: 7 }, { t: "A", r: 1 }];
   const rows = plain(C.compareRows(a, b));
   assert.deepEqual(rows.map((r) => r.t), ["A", "B", "C", "D"]);
-  assert.deepEqual(rows.map((r) => r.gap), [2, null, -2, null]);
+  assert.deepEqual(rows.map((r) => r.gap), [1, null, -1, null]); // B and D don't count: only one side has them
   const s = plain(C.compareSummary(rows));
-  assert.equal(s.shared, 2); assert.equal(s.avgGap, 2); assert.equal(s.far, 0);
+  assert.equal(s.shared, 2); assert.equal(s.avgGap, 1); assert.equal(s.far, 0);
   assert.equal(s.onlyA, 1); assert.equal(s.onlyB, 1);
+});
+
+test("a short list in the same order as a long one is no places apart", () => {
+  const long = Array.from({ length: 40 }, (_, i) => ({ t: `T${i}`, r: 5 }));
+  const s = plain(C.compareSummary(C.compareRows(long, long.filter((_, i) => i % 4 === 3))));
+  assert.deepEqual([s.shared, s.match, s.avgGap, s.far, s.splits], [10, 100, 0, 0, []]);
 });
 
 test("render escapes text and has no editing or board writes", () => {
