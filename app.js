@@ -2226,6 +2226,7 @@ function openHeadToHead(cfg, order) {
     modal.querySelectorAll(".h2hpick").forEach((btn) =>
       btn.addEventListener("click", () => choose(btn.dataset.key)));
     modal.querySelector(".h2hback").addEventListener("click", () => {
+      if (performance.now() - askedAt < 300) return; // a double tap takes back one answer: there is no redo
       ({ rating, seen, streak, faced, rounds, pair } = taken.pop());
       draw();
     });

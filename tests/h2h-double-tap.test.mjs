@@ -45,13 +45,16 @@ test("a double tap, a held arrow or a held Enter answers one matchup", () => {
   const third = asked();
   now = 4000;
   clicks[".h2hskip"]();
-  clicks[".h2hback"]();
+  const undo = (at) => { now = at; clicks[".h2hback"](); };
+  undo(5000);
   assert.equal(asked(), third);
   assert.equal(played(), 2);
-  clicks[".h2hback"]();
+  undo(5150); // a double tap takes back one answer: there is no redo
+  assert.equal(played(), 2);
+  undo(6000);
   assert.equal(played(), 1);
   assert.doesNotMatch(modal.innerHTML, /h2hback" disabled/);
-  clicks[".h2hback"]();
+  undo(7000);
   assert.equal(played(), 0);
   assert.match(modal.innerHTML, /h2hback" disabled/);
 
