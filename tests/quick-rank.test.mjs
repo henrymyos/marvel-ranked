@@ -8,15 +8,15 @@ const KEY = "marvelRankedEdits.v2:pat";
 const answerAll = (n, rating = "(i) => [9, 7, 5, 3][i % 4]") =>
   `{ const f = ${rating}; for (let i = 0; i < ${n}; i++) { const u = loadUnseen(); quickAnswer(quickPool("movies").find((t) => !u.has(t)), f(i)); } }`;
 
-test("from the example board it starts empty, in release order, and asks every movie once", () => {
-  const s = site();
-  assert.equal(s.json("demoMode"), true);
+test("a new name starts empty, in release order, and is asked about every movie once", () => {
+  const s = site(PAT);
+  assert.equal(s.json("movies.length"), 0);
   const all = s.json(`quickPool("movies")`);
   assert.equal(all.length, s.json("MOVIE_META.size"));
   assert.deepEqual(all, s.json("byRelease([...MOVIE_META.values()])"));
   s.run(answerAll(10));
-  const saved = JSON.parse(s.mem.get("marvelRankedEdits.v2")).movies;
-  assert.deepEqual(saved.map((e) => e.t).sort(), all.slice(0, 10).sort(), "the first ten, none of the example's");
+  const saved = JSON.parse(s.mem.get(KEY)).movies;
+  assert.deepEqual(saved.map((e) => e.t).sort(), all.slice(0, 10).sort(), "the first ten");
   const again = site(Object.fromEntries(s.mem));
   assert.equal(again.json("movies.length"), 10, "kept after a reload");
   assert.equal(again.json(`quickPool("movies")[0]`), all[10]);
@@ -65,7 +65,7 @@ test("undo gives back a byte-identical board, and another name's never changes",
     guesses[UPCOMING[0]] = 8; saveEdits()`);
   s.mem.set("marvelRankedEdits.v2:sam", "SAM");
   const before = Object.fromEntries(s.mem);
-  s.run(`before = undoSnapshot(); ${answerAll(12)}; offerUndo(before, () => { ran = 1; }); performUndo()`);
+  s.run(`before = snapshotState(); ${answerAll(12)}; offerUndo(before, () => { ran = 1; }); performUndo()`);
   assert.equal(s.json("ran"), 1);
   for (const k of [KEY, "marvelRankedGuesses.v2:pat", "marvelRankedEdits.v2:sam"]) assert.equal(s.mem.get(k), before[k], k);
 });
@@ -117,13 +117,12 @@ function openPopup(saved) {
   return s;
 }
 
-test("Back to zero answers over the example board: the page behind shows the empty board that was saved", () => {
-  const s = openPopup();
+test("Back to zero answers: the page behind shows the empty board that was saved", () => {
+  const s = openPopup(PAT);
   s.run(`tap({ answer: "0" }); tap({ answer: "4" }); tap({ back: "" }); tap({ back: "" })`);
-  assert.deepEqual(JSON.parse(s.mem.get("marvelRankedEdits.v2")).movies, []);
-  assert.equal(s.json("demoMode"), false);
+  assert.deepEqual(JSON.parse(s.mem.get(KEY)).movies, []);
   s.run(`tap({ close: "" })`);
-  assert.equal(s.json("redraws"), 1, "or the example's rows are still there to drag");
+  assert.equal(s.json("redraws"), 1, "or the old rows are still there to drag");
 });
 
 test("undoing Settle the order offers its matchups again, but not ones applied earlier", () => {

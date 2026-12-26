@@ -20,6 +20,7 @@ function boot(storeInit = {}, { memory = false } = {}) {
   const on = (type, fn) => ((handlers[type] ??= []).push(fn));
   const ctx = vm.createContext({
     store,
+    disk: store,
     USER_KEY: "marvelRankedUser",
     EDITS_KEY: "marvelRankedEdits.v2:henry",
     GUESS_KEY: "marvelRankedGuesses.v2:henry",

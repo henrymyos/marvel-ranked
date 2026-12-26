@@ -21,8 +21,8 @@ const src = [
 // A page with nothing ranked; `saves` counts board writes.
 const page = (extra = {}) => {
   const c = vm.createContext({ TextEncoder, TextDecoder, btoa, atob, store: { getItem: () => null },
-    movies: [], shows: [], unwatchedShows: [], unrankedMovies: [], guesses: {}, legacyPromoted: {}, demoMode: false, showcase: false,
-    EDITS_KEY: "e", GUESS_KEY: "g", account: "Pat", saves: [], endDemo() {}, offerUndo() {}, ...extra });
+    movies: [], shows: [], unwatchedShows: [], unrankedMovies: [], guesses: {}, legacyPromoted: {},
+    EDITS_KEY: "e", GUESS_KEY: "g", account: "Pat", saves: [], oldGuestBoard: () => ({ movies: [], shows: [], guesses: {} }), offerUndo() {}, ...extra });
   c.persist = (...entries) => c.saves.push(Object.fromEntries(entries));
   for (const f of ["data.js", "characters.js"]) vm.runInContext(read(f), c);
   vm.runInContext(`${src}; Object.assign(globalThis, { ownBoard, boardText, parseBoardText, pastePreview, replaceBoard, parseShareCode, shareCode, openPasteBoard, SHARE_MAX, HENRY_: HENRY });`, c);
@@ -59,11 +59,6 @@ test("the copied text holds rankings only: no name, date or stray keys", () => {
   const raw = JSON.parse(Buffer.from(c.boardText(c.ownBoard()), "base64url"));
   assert.deepEqual(Object.keys(raw), ["v", "m", "s", "g"]);
   assert.ok(!/Pat|secret|my note/.test(JSON.stringify(raw)));
-});
-
-test("the example board is never copied or counted as yours", () => {
-  const c = page({ demoMode: true, movies: [{ title: "Iron Man", rating: 8, rank: 1 }] });
-  assert.deepEqual(plain(c.ownBoard().movies), []);
 });
 
 test("bad text is refused", () => {

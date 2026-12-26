@@ -1,9 +1,8 @@
 <!DOCTYPE html>
 <!--
   Source for og-preview.jpg, the image chat apps and social sites show when
-  the link is pasted. Crawlers don't run JavaScript, so the preview can't be
-  the live showcase — it has to be a flat file, regenerated when the example
-  board changes:
+  the link is pasted. Crawlers don't run JavaScript, so it has to be a flat
+  file, regenerated when the IMDb top 10 changes:
 
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
       --headless=new --disable-gpu --hide-scrollbars --virtual-time-budget=20000 \
@@ -11,9 +10,7 @@
       file://$PWD/scripts/og-card.html
     cjpeg -quality 82 -progressive -optimize -outfile og-preview.jpg /tmp/og.png
 
-  The ten titles come from the same IMDb-ranked list the site seeds a
-  first-time visitor's board with, so the picture always matches what they
-  land on.
+  The ten titles are the ten best-rated movies in imdb.js.
 -->
 <html lang="en">
 <head>
