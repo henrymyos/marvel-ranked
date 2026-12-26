@@ -60,8 +60,8 @@ let unrankedMovies = byRelease([...MOVIE_META.values()]);
 const shows = [];
 let unwatchedShows = byRelease([...SHOW_META.values(), ...UNWATCHED_META.values()]);
 
-// Accounts are just a username kept in this browser — no password and no
-// server. Signing in as "Henry" with nothing saved under that name yet
+// "account" is just a name kept in this browser — no password and no
+// server. Entering "Henry" with nothing saved under that name yet
 // starts from Henry's rankings, which ship in data.js (HENRY); edits after
 // that stay in this browser.
 const USER_KEY = "marvelRankedUser";
@@ -244,8 +244,8 @@ if (account?.trim().toLowerCase() === "henry" && store.getItem(EDITS_KEY) === nu
   applyPack(HENRY);
 }
 
-// Signed out, every tab with rankings shows a sign-in prompt instead. "Try it without saving"
-// opens an empty board that lives in this page only, never in the browser or an account.
+// Signed out, every tab with rankings asks for a name instead. "Try it without saving"
+// opens an empty board that lives in this page only, never in the browser.
 let trying = false;
 const signedOut = () => !account && !trying;
 
@@ -255,14 +255,16 @@ function oldGuestBoard() {
   return { ...cleanBoard(edits), guesses: knownGuesses(saved) };
 }
 
-const SIGN_IN = `<button class="cmpbtn primary" data-signin>Sign in or create an account</button>`;
+const SIGN_IN = `<button class="cmpbtn primary" data-signin>Enter your name</button>`;
+const MOVE_HINT = `To move them, tap "Copy my rankings" here and "Paste rankings" on the other device or browser.`;
 function gatePanel() {
   // The first name to sign in gets the old signed-out board (claimSharedBoard).
   const waiting = disk.getItem(CLAIMED_KEY) === null && !boardIsEmpty(oldGuestBoard());
   return `<div class="panel gate">
     <h2>Your rankings go here</h2>
     ${disk.memory ? `<p>This browser blocks storage, so it can't save rankings.</p>` : `
-    <p>${waiting ? "The rankings made here are still saved. Sign in to get them back." : "Sign in to save your Marvel rankings in this browser. All it takes is a name."}</p>
+    <p>${waiting ? "The rankings made here are still saved. Enter your name to get them back." : "Enter your name to save your Marvel rankings."}</p>
+    <p>They're saved in this browser under your name, with no password. They don't show up on your other devices. ${MOVE_HINT}</p>
     ${SIGN_IN}`}
     <button class="cmpbtn" data-try>Try it without saving</button>
   </div>`;
@@ -275,7 +277,7 @@ function startTrying() {
   // Sits between nav and main, so name it as a landmark or screen readers skip it in landmark navigation.
   el.setAttribute("role", "region");
   el.setAttribute("aria-label", "Not saved");
-  el.innerHTML = `<span><strong>Just trying it out.</strong> This board isn't saved: it's gone when you reload, leave or sign in.</span>
+  el.innerHTML = `<span><strong>Just trying it out.</strong> This board isn't saved: it's gone when you reload, leave or enter your name.</span>
     ${disk.memory ? "" : SIGN_IN}`;
   $("nav.tabs").after(el);
   $('nav.tabs button[data-view="rankings"]').click();
@@ -908,7 +910,7 @@ function renderRankings() {
             ${comingUpPanel(upShows, "shows")}
           </div>
         </div>
-        ${edited ? `<p class="fineprint">Rankings are saved in this browser only.</p>` : ""}
+        ${edited ? `<p class="fineprint">Rankings are saved in this browser only, under ${account}, with no password. ${MOVE_HINT}</p>` : ""}
       </div>
     </div>`;
   const movieList = $("#view").querySelector('.ranklist[data-kind="movies"]');
@@ -2442,7 +2444,7 @@ function pastePreview(got, mine) {
 async function copyBoard() {
   const text = boardText(ownBoard());
   try { await navigator.clipboard.writeText(text); } catch { return openPasteBoard(text); }
-  $("#board-msg").textContent = "Copied ✓ Sign in to the other account and tap Paste rankings.";
+  $("#board-msg").textContent = "Copied ✓ On the other device or browser, enter your name and paste this into Paste rankings.";
 }
 
 // A popup over the board; Escape, Back, Cancel and a tap outside close it.
@@ -2517,7 +2519,7 @@ function openPasteBoard(copyText) {
   const { modal, close } = boardDialog(copyText ? "Copy my rankings" : "Paste rankings", `
     <textarea class="cmptext" rows="4" ${copyText ? "readonly" : `maxlength="${SHARE_MAX}" placeholder="paste the text from Copy my rankings"`}
       aria-label="Rankings text" spellcheck="false" autocapitalize="off"></textarea>
-    ${old ? `<button class="cmpbtn" data-old>Use the rankings made here signed out</button>` : ""}
+    ${old ? `<button class="cmpbtn" data-old>Use the rankings made here without a name</button>` : ""}
     <p class="fineprint" role="status">${copyText ? "This browser blocked the copy. Select all of this text and copy it." : ""}</p>
     <div class="share-actions">
       ${copyText ? "" : `<button class="cmpbtn" data-replace disabled>Use these rankings</button>`}
@@ -3021,7 +3023,7 @@ const storeKeys = (store) => Array.from({ length: store.length ?? 0 }, (_, i) =>
 // signed in (or the signed-out board); every other entry is a read-only copy.
 function comparePeople(store, me, mine) {
   const meKey = me?.trim().toLowerCase() ?? null;
-  const people = [{ id: "me", label: me ? `${me} (you)` : "You (signed out)", short: me ?? "You", board: mine }];
+  const people = [{ id: "me", label: me ? `${me} (you)` : "You (not saved)", short: me ?? "You", board: mine }];
   const prefix = boardKeys("x")[0].slice(0, -1); // "marvelRankedEdits.v2:"
   for (const k of storeKeys(store).filter((k) => k?.startsWith(prefix)).sort()) {
     const name = k.slice(prefix.length);
@@ -3136,15 +3138,15 @@ function renderCompare() {
     <div class="grid-2 section-gap cmpshare">
       <div class="panel">
         <h2>Share my ranking</h2>
-        ${canShare ? `<p class="fineprint">A link with your movie and show rankings as they are right now. Whoever opens it can add it to their Compare tab; it doesn't update itself. New phone or browser? Open it there, sign in and tap "It's mine".</p>
+        ${canShare ? `<p class="fineprint">A link with your movie and show rankings as they are right now. Whoever opens it can add it to their Compare tab; it doesn't update itself. New phone or browser? Open it there, enter your name and tap "It's mine".</p>
           <button class="cmpbtn" id="cmp-copy">Copy share link</button>
           ${quizList(mine) ? `<button class="cmpbtn" id="cmp-quiz">Copy a quiz about my list</button>` : ""}
           <textarea id="cmp-link" class="cmptext" readonly rows="2" aria-label="Your share link" hidden></textarea>`
-        : `<p class="fineprint">Rank something on the Rankings tab first${account ? "" : " (sign in so it's saved under your name)"}.</p>`}
+        : `<p class="fineprint">Rank something on the Rankings tab first${account ? "" : " (enter your name first so it's saved)"}.</p>`}
       </div>
       <div class="panel">
         <h2>Add someone's ranking</h2>
-        ${p?.shared ? `<p class="fineprint">Someone shared their ranking with you. Check the name and add it${canAdopt ? `, or tap "It's mine" if it's your own` : account ? "" : ". If it's your own, sign in first"}.</p>` : ""}
+        ${p?.shared ? `<p class="fineprint">Someone shared their ranking with you. Check the name and add it${canAdopt ? `, or tap "It's mine" if it's your own` : account ? "" : ". If it's your own, enter your name first"}.</p>` : ""}
         <textarea id="cmp-paste" class="cmptext" rows="2" maxlength="${SHARE_MAX}" placeholder="paste a share link or code"
           aria-label="Share link or code">${esc(p?.text ?? "")}</textarea>
         <div class="cmpadd">
@@ -3155,7 +3157,7 @@ function renderCompare() {
         <p class="fineprint" id="cmp-msg" role="status">${esc(compareState.msg)}</p>
         ${friends.length ? `<ul class="cmpfriends">${friends.map((f) => `<li><span>${esc(f.label)}</span>
           <button class="cmpbtn small" data-remove="${esc(f.friend)}" aria-label="Remove ${esc(f.label)}">Remove</button></li>`).join("")}</ul>` : ""}
-        <p class="fineprint">${account ? "Saved in this browser as a read-only snapshot." : "Signed out, it's gone when you reload or leave."} Paste a newer link with the same name to refresh it.</p>
+        <p class="fineprint">${account ? "Saved in this browser as a read-only snapshot." : "Without a name, it's gone when you reload or leave."} Paste a newer link with the same name to refresh it.</p>
       </div>
     </div>`;
   compareState.msg = "";
@@ -3297,9 +3299,9 @@ const accountBox = $("#account");
 
 function showSignin() {
   accountBox.innerHTML = `<form id="signin-form">
-    <input id="signin-name" aria-label="Username" maxlength="24" placeholder="username" autocomplete="username"
+    <input id="signin-name" aria-label="Your name" maxlength="24" placeholder="your name" autocomplete="nickname"
       spellcheck="false" title="letters, numbers, spaces, - and _">
-    <button>Sign in</button>
+    <button>Start</button>
   </form>`;
   const input = $("#signin-name");
   input.focus();
@@ -3316,7 +3318,7 @@ function showSignin() {
 // warning that stays up when this browser won't keep the board.
 const SAVE_TEXT = {
   saved: "✓ Saved",
-  guest: "Not saved: sign in first",
+  guest: "Not saved",
   blocked: "⚠ Not saved: this browser blocks storage",
   failed: "⚠ Not saved: storage full or blocked",
 };
@@ -3334,10 +3336,10 @@ function renderAccount() {
   if (!accountBox) return;
   const status = `<span id="savestate" class="savestate" role="status" aria-live="polite"></span>`;
   if (account) {
-    accountBox.innerHTML = `${status}<span class="who" title="rankings save in this browser, separately for each name">Signed in as <strong>${account}</strong></span>
-      <button id="signout" title="forget the name; its rankings stay saved under it in this browser">sign out</button>`;
+    accountBox.innerHTML = `${status}<span class="who" title="saved in this browser under this name, with no password">Ranking as <strong>${account}</strong></span>
+      <button id="signout" title="forget the name; its rankings stay saved under it in this browser">switch name</button>`;
   } else {
-    accountBox.innerHTML = `${status}<button id="signin" title="a username is all it takes — each name keeps its own rankings in this browser">Sign in</button>`;
+    accountBox.innerHTML = `${status}<button id="signin" title="your rankings are saved in this browser under your name, with no password">Enter your name</button>`;
     $("#signin").addEventListener("click", showSignin);
   }
   if (disk.memory) saveStatus("blocked");
