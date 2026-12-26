@@ -812,6 +812,8 @@ body.showcase-on nav.tabs { display: none; }
 .qr-top5 { list-style: none; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .qr-top5 li { position: relative; }
 .qr-top5 img, .qr-top5 .noimg { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 6px; background: #1c1c24; }
+.qr-next { grid-template-columns: repeat(auto-fit, 92px); justify-content: center; }
+.qr-next span:not(.noimg) { display: block; margin-top: 4px; font-size: 12px; line-height: 1.25; }
 .qr-top5 b, .quiz-rank {
   position: absolute; left: 4px; top: 4px; min-width: 22px; padding: 0 5px; border-radius: 6px;
   background: var(--marvel-red); font-size: 13px; line-height: 22px;
