@@ -294,8 +294,10 @@ function renderDemoBanner() {
   el.setAttribute("aria-label", "Example board");
   el.innerHTML = `👋&nbsp;<strong>Example board</strong> Someone else's top 10, so there's something here
     on a first visit. Drag a movie to make this board yours, or
-    <button id="demo-clear">start from scratch</button>.`;
+    <button id="demo-clear">start from scratch</button>.
+    <button class="cmpbtn primary" id="demo-quick">Rank them in a few minutes</button>`;
   document.querySelector("nav.tabs").after(el);
+  el.querySelector("#demo-quick").addEventListener("click", openQuickRank);
   el.querySelector("#demo-clear").addEventListener("click", clearDemo);
 }
 
@@ -316,10 +318,12 @@ function adoptBoard(board) {
   return true;
 }
 
+// Undoing over the example board leaves an empty one, not the example as theirs.
+const undoSnapshot = () => ({ ...snapshotState(), ...(demoMode && { movies: [], shows: [], unwatched: [] }) });
+
 // Without guesses (a share link carries none) the ones here stay.
 function replaceBoard(board) {
-  // Undoing over the example board leaves an empty one, not the example as theirs.
-  const before = { ...snapshotState(), ...(demoMode && { movies: [], shows: [], unwatched: [] }) };
+  const before = undoSnapshot();
   // Guesses first: they carry the legacy store, which applyPack reads.
   if (board.guesses) {
     guesses = board.guesses;
@@ -362,6 +366,7 @@ function pushGuesses() {
 // like any other edit.
 let undoState = null;
 let undoTimer = null;
+let undoThen = null; // what else to take back, for the popup that made the change
 
 const undoBar = document.createElement("div");
 undoBar.className = "undobar";
@@ -379,15 +384,16 @@ function snapshotState() {
   };
 }
 
-function offerUndo(snapshot) {
+function offerUndo(snapshot, then = null) {
   undoState = snapshot;
+  undoThen = then;
   undoBar.classList.add("show");
   clearTimeout(undoTimer);
   undoTimer = setTimeout(dismissUndo, 5000);
 }
 
 function dismissUndo() {
-  undoState = null;
+  undoState = undoThen = null;
   undoBar.classList.remove("show");
 }
 
@@ -398,15 +404,24 @@ function performUndo() {
   const now = snapshotState();
   const packOf = (s) => JSON.stringify([s.movies, s.shows, s.unwatched]);
   const packChanged = packOf(now) !== packOf(undoState);
-  // Guesses first: they carry the legacy store, which applyPack reads to
-  // decide which promoted seasons still belong in the pool.
-  guesses = undoState.guesses;
-  legacyPromoted = guesses[LEGACY_STORE] ?? {};
-  applyPack(undoState);
+  const then = undoThen;
+  restoreState(undoState);
   dismissUndo();
   if (packChanged) saveEdits();
   else pushGuesses();
   views[currentView]();
+  then?.();
+}
+
+function restoreState(snap) {
+  // Guesses first: they carry the legacy store, which applyPack reads to
+  // decide which promoted seasons still belong in the pool.
+  guesses = JSON.parse(JSON.stringify(snap.guesses)); // a copy: the snapshot may be restored again
+  legacyPromoted = guesses[LEGACY_STORE] ?? {};
+  applyPack(snap);
+  // applyPack puts the movie pool in release order; give back the order it had.
+  const pool = snap.unwatched.filter((t) => MOVIE_META.has(t));
+  if (pool.length === unrankedMovies.length) unrankedMovies = pool;
 }
 
 const UPCOMING_SHOW_HINTS = [];
@@ -959,6 +974,7 @@ function renderRankings() {
       </div>
       <div class="rank-pane">
         <div class="boardbar">
+          <button class="cmpbtn" id="quick-rank">Quick rank</button>
           ${boardIsEmpty(ownBoard()) ? "" : `<button class="cmpbtn" id="board-copy">Copy my rankings</button>`}
           <button class="cmpbtn" id="board-paste">Paste rankings</button>
           ${!demoMode && movies.length + shows.length ? `<button class="cmpbtn" id="board-clear">Clear rankings</button>` : ""}
@@ -1000,13 +1016,14 @@ function renderRankings() {
   $("#view").querySelectorAll("button.guess").forEach((btn) =>
     btn.addEventListener("click", () => openGuessPop(btn)));
   const cards = {
-    movies: () => openShareCard(movies, "MY TOP 10 MOVIES", "marvel-ranked-top10-movies.png"),
-    shows: () => openShareCard(shows, "MY TOP 10 SHOWS", "marvel-ranked-top10-shows.png"),
+    movies: () => openTopCard("movies"),
+    shows: () => openTopCard("shows"),
     "movies-all": () => openShareCard(movies, `ALL ${movies.length} MOVIES, RANKED`, "marvel-ranked-all-movies.png", 10, true),
     "shows-all": () => openShareCard(shows, `ALL ${shows.length} SHOWS, RANKED`, "marvel-ranked-all-shows.png", 10, true),
   };
   $("#view").querySelectorAll("button.cardbtn").forEach((btn) =>
     btn.addEventListener("click", () => cards[btn.dataset.card]?.()));
+  $("#quick-rank").addEventListener("click", openQuickRank);
   $("#board-copy")?.addEventListener("click", copyBoard);
   $("#board-paste").addEventListener("click", () => openPasteBoard());
   $("#board-clear")?.addEventListener("click", openClearBoard);
@@ -1082,14 +1099,18 @@ function placeIn(list, item, { rating, rank }) {
   return rest.map((i, k) => ({ ...i, rank: k + 1 }));
 }
 
-function placeTitle(title, to) {
-  const snap = snapshotState();
+function moveTitle(title, to) {
   const isMovie = MOVIE_META.has(title), list = isMovie ? movies : shows;
   const placed = placeIn(list, isMovie ? MOVIE_META.get(title) : promotedShow(title), to);
   list.splice(0, list.length, ...placed);
   const pool = (isMovie ? unrankedMovies : unwatchedShows).filter((t) => t !== title);
   if (!placed.some((i) => i.title === title)) pool.unshift(title);
   if (isMovie) unrankedMovies = pool; else unwatchedShows = pool;
+}
+
+function placeTitle(title, to) {
+  const snap = snapshotState();
+  moveTitle(title, to);
   saveEdits();
   offerUndo(snap);
   views[currentView]();
@@ -1308,7 +1329,7 @@ function openShareCard(items, subtitle, filename, limit = 10, full = false) {
   const opener = document.activeElement;
   const close = () => { modal.remove(); watcher.destroy(); document.removeEventListener("keydown", onKey); opener?.focus(); };
   const watcher = onBackPress(close);
-  const onKey = (e) => { if (e.key === "Escape") close(); };
+  const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } }; // or the browser closes the popup underneath too
   document.addEventListener("keydown", onKey);
   modal.innerHTML = `<div class="share-box"><p class="fineprint">Building your card…</p></div>`;
   document.body.appendChild(modal);
@@ -1341,6 +1362,8 @@ function openShareCard(items, subtitle, filename, limit = 10, full = false) {
     }
   });
 }
+
+const openTopCard = (kind) => openShareCard(kind === "movies" ? movies : shows, `MY TOP 10 ${kind.toUpperCase()}`, `marvel-ranked-top10-${kind}.png`);
 
 // Cover-card detail popup: click a poster anywhere the gallery cards appear
 // and get the big-poster profile — rating, rank, phase/year, and the outside
@@ -2140,6 +2163,17 @@ const H2H_SEED_SPREAD = 8; // rating points per starting place
 // the old list's opinion, settling as it earns one of its own.
 const h2hStep = (matches) => 20 + 60 / (1 + matches);
 
+const pairKey = (a, b) => [a, b].sort().join("|");
+
+// "Settle the order" asks only about neighbours with the same rating, so ratings never change.
+// From the top, the first such pair not asked yet: each answer works like one step of sorting
+// by hand. rating: title -> stars.
+const H2H_TIED_ROUNDS = 10;
+function tiedPair(order, rating, faced) {
+  const i = order.findIndex((k, n) => rating.has(order[n + 1]) && rating.get(k) === rating.get(order[n + 1]) && !faced.has(pairKey(k, order[n + 1])));
+  return i < 0 ? null : [order[i], order[i + 1]];
+}
+
 // A head-to-head redraw replaces every button. The arrow keys pick from
 // anywhere in the popup, so whoever is on Apply, Cancel or skip stays there;
 // after a pick (or from outside) focus goes to the new matchup's first pick.
@@ -2148,14 +2182,14 @@ function h2hKeptFocus(active, modal) {
   return active && modal.contains(active) ? H2H_KEEP_FOCUS.find((s) => active.matches(s)) : undefined;
 }
 
+// cfg.tied (title -> rating) + cfg.faced + cfg.apply: the "Settle the order" kind, see tiedPair.
 function openHeadToHead(cfg, order) {
   const byKey = new Map(cfg.entries.map((e) => [e.key, e]));
   const mid = (order.length - 1) / 2;
   let rating = new Map(order.map((k, i) => [k, 1500 + (mid - i) * H2H_SEED_SPREAD]));
   let seen = new Map(order.map((k) => [k, 0]));
   let streak = new Map(order.map((k) => [k, 0]));
-  let faced = new Set();
-  const pairKey = (a, b) => [a, b].sort().join("|");
+  let faced = new Set(cfg.faced);
   const standing = () => [...rating.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
   const pick = (xs) => xs[Math.floor(Math.random() * xs.length)];
   let rounds = 0;
@@ -2169,6 +2203,7 @@ function openHeadToHead(cfg, order) {
   // The window widens only when the near ones are used up.
   function nextPair() {
     const rank = standing();
+    if (cfg.tied) return taken.length < H2H_TIED_ROUNDS ? tiedPair(rank, cfg.tied, faced) : null;
     const pos = new Map(rank.map((k, i) => [k, i]));
     const fewest = Math.min(...seen.values());
     // Normally a random least-seen entry; the rest of the standings are a
@@ -2215,7 +2250,8 @@ function openHeadToHead(cfg, order) {
           </button>`;
         }).join("")}</div>
         <button class="h2hskip">can't choose — skip</button>`
-        : `<p class="fineprint h2hdone">Every matchup has been played. That order is as settled as it gets.</p>`}
+        : `<p class="fineprint h2hdone">${cfg.tied && taken.length >= H2H_TIED_ROUNDS ? `That's ${H2H_TIED_ROUNDS} matchups. Apply keeps the new order.`
+          : "Every matchup has been played. That order is as settled as it gets."}</p>`}
         <button class="h2hback"${taken.length ? "" : " disabled"}>undo last answer</button>
         <p class="h2hflash">${flash}</p>
         <div class="share-actions">
@@ -2250,6 +2286,11 @@ function openHeadToHead(cfg, order) {
     remember();
     faced.add(pairKey(winner, loser));
     const rw = rating.get(winner), rl = rating.get(loser);
+    if (cfg.tied) { // neighbours: the winner takes the higher of the two places
+      rating.set(winner, Math.max(rw, rl));
+      rating.set(loser, Math.min(rw, rl));
+      return answered(winner);
+    }
     // How surprising the result was: beating something well above you moves
     // the list; beating the entry just below you barely does.
     const surprise = 1 - 1 / (1 + 10 ** ((rl - rw) / 400));
@@ -2264,6 +2305,10 @@ function openHeadToHead(cfg, order) {
     seen.set(loser, seen.get(loser) + 1);
     streak.set(winner, Math.max(1, (streak.get(winner) ?? 0) + 1));
     streak.set(loser, Math.min(-1, (streak.get(loser) ?? 0) - 1));
+    answered(winner);
+  }
+
+  function answered(winner) {
     rounds++;
     const place = standing().indexOf(winner) + 1;
     pair = nextPair();
@@ -2271,6 +2316,7 @@ function openHeadToHead(cfg, order) {
   }
 
   function apply() {
+    if (cfg.apply) { close(); return cfg.apply(standing(), faced); }
     const snap = snapshotState();
     guesses[cfg.storeKey] = standing();
     pushGuesses();
@@ -2287,7 +2333,7 @@ function openHeadToHead(cfg, order) {
   }
 
   function onKey(e) {
-    if (e.key === "Escape") return close();
+    if (e.key === "Escape") { e.preventDefault(); return close(); } // or the browser closes the popup underneath too
     // Held Enter clicks whatever button the redraw focused: another pick, a skip, even Apply.
     if (e.repeat && e.key === "Enter") return e.preventDefault();
     if (!pair || e.repeat) return; // a held arrow is one pick
@@ -2593,6 +2639,369 @@ function openPasteBoard(copyText) {
   });
 }
 
+// ---- Quick rank: one poster at a time, one tap each ----
+const QUICK_ANSWERS = [["Loved it", 9], ["Liked it", 7], ["It was OK", 5], ["Not for me", 3], ["Haven't seen it", null]];
+// Titles answered "Haven't seen it", one list per name like the boards. They stay unranked.
+const UNSEEN_KEY = EDITS_KEY.replace("Edits.v2", "Unseen.v1");
+function loadUnseen() {
+  try {
+    const raw = JSON.parse(store.getItem(UNSEEN_KEY));
+    return new Set(Array.isArray(raw) ? raw : []);
+  } catch { return new Set(); }
+}
+function saveUnseen(unseen) {
+  try { store.setItem(UNSEEN_KEY, JSON.stringify([...unseen])); } catch { saveStatus("failed"); }
+}
+
+// The example board isn't theirs, so over it every movie is still to rank.
+const quickList = (kind) => (demoMode ? [] : kind === "movies" ? movies : shows);
+const quickPool = (kind) => (kind === "shows" ? byRelease(unwatchedShows.map(promotedShow))
+  : byRelease(demoMode ? [...MOVIE_META.values()] : unrankedMovies.map((t) => MOVIE_META.get(t))));
+
+function quickAnswer(title, rating) {
+  if (demoMode) {
+    movies.length = 0;
+    unrankedMovies = byRelease([...MOVIE_META.values()]);
+  }
+  const unseen = loadUnseen();
+  if (rating == null) unseen.add(title); else unseen.delete(title);
+  saveUnseen(unseen);
+  if (rating != null) moveTitle(title, { rating });
+  if (rating != null || demoMode) saveEdits();
+}
+
+const settledPairs = new Set(); // asked and applied since the page opened, so "Settle the order" moves on
+
+const posterImg = (title, alt = "") => {
+  const src = coverThumb(COVERS[title], 250);
+  return src ? `<img src="${src}" alt="${alt}" class="${src.includes("logo") ? "contain" : ""}">`
+    : `<span class="noimg">${title.replace(/[^A-Z]/g, "").slice(0, 2) || title[0]}</span>`;
+};
+const preloadPoster = (title) => { const src = coverThumb(COVERS[title], 250); if (src) new Image().src = src; };
+
+function openQuickRank() {
+  dismissUndo();
+  const before = undoSnapshot(), unseenBefore = loadUnseen();
+  const taken = []; // the board and the unseen list before each answer
+  let kind = "movies", title = null, askedAt = 0; // title: the one being asked, null on the other screens
+  const opener = document.activeElement;
+  const modal = document.createElement("div");
+  modal.className = "share-modal";
+  asDialog(modal, "Quick rank");
+  modal.innerHTML = `<div class="share-box qr-box"></div>`;
+  document.body.appendChild(modal);
+  const box = modal.querySelector(".qr-box");
+  const $$ = (sel) => box.querySelector(sel);
+
+  const offer = () => offerUndo(before, () => { saveUnseen(unseenBefore); close(); });
+  function close() {
+    if (!modal.isConnected) return;
+    modal.remove();
+    watcher.destroy();
+    document.removeEventListener("keydown", onKey);
+    if (title && taken.length) offer(); // left halfway: the same as Done
+    if (taken.length) views[currentView]();
+    (opener?.isConnected ? opener : $("#quick-rank"))?.focus({ preventScroll: true });
+  }
+
+  const left = () => { const unseen = loadUnseen(); return quickPool(kind).filter((t) => !unseen.has(t)); };
+
+  function drawKinds() {
+    const row = (k, label) => {
+      kind = k;
+      const n = left().length;
+      return `<button class="cmpbtn" data-kind="${k}">${label}<span>${n ? `${n} to rank` : quickPool(k).length ? "all asked" : "all ranked"}</span></button>`;
+    };
+    askedAt = performance.now();
+    box.innerHTML = `<h3>Quick rank</h3>
+      <p class="fineprint">One poster at a time, one tap each. It saves as you go, so stop whenever you like.</p>
+      ${row("movies", "Movies")}${row("shows", "Shows")}
+      <button class="cmpbtn" data-close>Cancel</button>`;
+    $$("[data-kind]").focus();
+  }
+
+  function start() {
+    title = null;
+    if (!left().length) return drawEnd();
+    box.innerHTML = `<div class="qr-top"><button class="cmpbtn small" data-back>Back</button><span class="qr-count"></span><button class="cmpbtn small" data-done>Done</button></div>
+      <div class="qr-poster"></div>
+      <p class="qr-title" role="status"></p>
+      <div class="qr-rate" role="group" aria-label="What did you think of it?">${QUICK_ANSWERS.map(([label, r], i) => {
+        const c = RATING_COLORS[r];
+        return `<button class="opt" data-answer="${i}"${c ? ` style="background:${c.bg};color:${c.ink}"` : ""}>${label}</button>`;
+      }).join("")}</div>`;
+    ask();
+    $$("[data-answer]").focus();
+  }
+
+  // Only the poster and its title change, so the buttons keep focus and stay under the finger.
+  function ask() {
+    const queue = left();
+    if (!queue.length) return finish();
+    askedAt = performance.now();
+    title = queue[0];
+    const all = quickList(kind).length + quickPool(kind).length;
+    const year = (kind === "movies" ? MOVIE_META.get(title) : promotedShow(title)).year;
+    $$(".qr-count").textContent = `${all - queue.length + 1} of ${all}`;
+    $$(".qr-poster").innerHTML = posterImg(title);
+    $$(".qr-title").innerHTML = `${title}${year ? ` <span>${year}</span>` : ""}`;
+    const back = $$("[data-back]");
+    if (!taken.length && back === document.activeElement) $$("[data-answer]").focus();
+    back.disabled = !taken.length;
+    if (queue[1]) preloadPoster(queue[1]);
+  }
+
+  function answer(i) {
+    taken.push({ snap: undoSnapshot(), unseen: loadUnseen() });
+    quickAnswer(title, QUICK_ANSWERS[i][1]);
+    ask();
+  }
+
+  function finish() {
+    title = null;
+    if (taken.length) offer();
+    drawEnd();
+  }
+
+  function drawEnd(msg = "") {
+    askedAt = performance.now();
+    const list = byRank(quickList(kind)), pool = quickPool(kind), unseen = loadUnseen();
+    const skipped = pool.filter((t) => unseen.has(t)).length;
+    const what = (n) => `${n} ${kind === "movies" ? "movie" : "show"}${n === 1 ? "" : "s"}`;
+    const tied = tiedPair(list.map((i) => i.title), new Map(list.map((i) => [i.title, i.rating])), settledPairs);
+    box.innerHTML = `<h3>${!pool.length ? "Everything is ranked" : list.length ? `${what(list.length)} ranked` : "Nothing ranked yet"}</h3>
+      ${list.length ? `<ol class="qr-top5" aria-label="Your top ${Math.min(5, list.length)}">${list.slice(0, 5).map((i) =>
+        `<li>${posterImg(i.title, i.title)}<b>${i.rank}</b></li>`).join("")}</ol>` : ""}
+      ${tied ? `<button class="cmpbtn primary" data-settle>Settle the order</button>
+        <p class="fineprint">A few "which is better?" matchups between ones you rated the same.</p>` : ""}
+      ${list.length ? `<button class="cmpbtn" data-card>Top 10 card</button>` : ""}
+      ${quizList(ownBoard()) ? `<button class="cmpbtn" data-quiz>Quiz a friend</button>` : ""}
+      ${skipped ? `<button class="cmpbtn" data-again>Ask me again about the ${what(skipped)} I hadn't seen</button>` : ""}
+      <p class="fineprint" role="status">${msg}</p>
+      <textarea class="cmptext" readonly rows="2" aria-label="Your quiz link" hidden></textarea>
+      <button class="cmpbtn" data-close>Close</button>`;
+    $$("button").focus();
+  }
+
+  function settle() {
+    dismissUndo(); // it would roll back the board under the matchups
+    const list = quickList(kind), byTitle = new Map(list.map((i) => [i.title, i]));
+    const phase = (i) => (i.phase == null ? "" : `Phase ${i.phase}`);
+    openHeadToHead({
+      h2hPrompt: "Which is better?", faced: settledPairs, tied: new Map(list.map((i) => [i.title, i.rating])),
+      entries: list.map((i) => ({ key: i.title, name: i.title, sub: phase(i), color: PHASE_COLORS[i.phase] ?? "inherit", img: coverThumb(COVERS[i.title], 250) })),
+      apply(order, faced) {
+        const snap = snapshotState();
+        faced.forEach((k) => settledPairs.add(k));
+        list.splice(0, list.length, ...order.map((t, k) => ({ ...byTitle.get(t), rank: k + 1 })));
+        saveEdits();
+        offerUndo(snap, close);
+        views[currentView]();
+        drawEnd("Order saved. Your ratings are the same.");
+      },
+    }, byRank(list).map((i) => i.title));
+  }
+
+  box.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button");
+    // The next poster lands under the finger: a double tap answers once.
+    if (!btn || performance.now() - askedAt < 300) return;
+    const d = btn.dataset;
+    if ("close" in d) close();
+    else if (d.kind) { kind = d.kind; start(); }
+    else if (d.answer) answer(Number(d.answer));
+    else if ("back" in d) {
+      const last = taken.pop();
+      restoreState(last.snap);
+      saveUnseen(last.unseen);
+      saveEdits();
+      ask();
+    } else if ("done" in d) taken.length || quickList(kind).length ? finish() : close();
+    else if ("again" in d) {
+      const pool = new Set(quickPool(kind));
+      dismissUndo();
+      saveUnseen(new Set([...loadUnseen()].filter((t) => !pool.has(t))));
+      start();
+    } else if ("settle" in d) settle();
+    else if ("card" in d) openTopCard(kind);
+    else if ("quiz" in d) {
+      const copied = await copyText(boardLink("quiz", ownBoard()), $$("textarea"));
+      if (modal.isConnected && $$("[data-quiz]")) $$("[role=status]").textContent = `${copied ? "Quiz link copied." : "Copy the link below."} Send it to a friend: ten questions about your list.`;
+    }
+  });
+  function onKey(e) {
+    if (document.querySelectorAll(".share-modal").length > 1) return; // the card or the matchups on top take the keys
+    if (e.key === "Escape") return close();
+    if (e.repeat && e.key === "Enter") return e.preventDefault(); // a held Enter is one answer
+    if (title && /^[1-5]$/.test(e.key) && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && performance.now() - askedAt >= 300) answer(Number(e.key) - 1);
+  }
+  document.addEventListener("keydown", onKey);
+  const watcher = onBackPress(close);
+  drawKinds();
+}
+
+// ---- "How well do you know me?": ten questions about someone's list ----
+// Nothing here writes a board or the friends list: only the best scores are saved.
+const QUIZ_ROUNDS = 10, QUIZ_GAP = 3;
+const QUIZ_BEST_KEY = "marvelRankedQuizBest.v1";
+
+// Pairs of places to ask about in a list of n: far apart first (12 places or more on a long
+// list), closing in on QUIZ_GAP. Never the same two twice; titles repeat as little as they can.
+function quizPairs(n, random = Math.random) {
+  const all = [], out = [], used = Array(n).fill(0);
+  for (let a = 0; a < n; a++) for (let b = a + QUIZ_GAP; b < n; b++) all.push([a, b]);
+  const widest = Math.min(n - 1, Math.max(12, Math.floor(n / 2)));
+  while (out.length < QUIZ_ROUNDS && all.length) {
+    const want = Math.round(widest - ((widest - QUIZ_GAP) * out.length) / (QUIZ_ROUNDS - 1));
+    const costs = all.map(([a, b]) => Math.abs(b - a - want) + 2 * (used[a] + used[b]) + random());
+    const [pair] = all.splice(costs.indexOf(Math.min(...costs)), 1);
+    pair.forEach((i) => used[i]++);
+    out.push(pair);
+  }
+  return out.sort((x, y) => (y[1] - y[0]) - (x[1] - x[0]));
+}
+
+function quizBests() {
+  try {
+    const raw = JSON.parse(store.getItem(QUIZ_BEST_KEY));
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  } catch { return {}; }
+}
+function quizBest(name) {
+  const all = quizBests(), key = name.toLowerCase();
+  const b = Object.hasOwn(all, key) ? all[key] : null;
+  return Number.isInteger(b?.right) && Number.isInteger(b?.of) && b.right <= b.of && b.of <= QUIZ_ROUNDS ? b : null;
+}
+function saveQuizBest(name, right, of) {
+  const old = quizBest(name);
+  if (old && old.right / old.of >= right / of) return;
+  try { store.setItem(QUIZ_BEST_KEY, JSON.stringify({ ...quizBests(), [name.toLowerCase()]: { right, of } })); } catch {} // a lost best score is no reason to stop
+}
+
+const HENRY_BOARD = () => ({ ...cleanBoard(HENRY), name: "Henry" });
+
+// who: { name, movies, shows } as Compare has them, or null for a link that doesn't read.
+function openQuiz(who) {
+  const opener = document.activeElement;
+  const modal = document.createElement("div");
+  modal.className = "share-modal quiz-modal";
+  modal.innerHTML = `<div class="share-box qr-box"></div>`;
+  document.body.appendChild(modal);
+  const box = modal.querySelector(".qr-box");
+  const $$ = (sel) => box.querySelector(sel);
+  let name, list, pairs = [], round = 0, right = 0, missed = [], flipped = false, answered = false, askedAt = 0, timer = null;
+
+  function close() {
+    clearTimeout(timer);
+    modal.remove();
+    watcher.destroy();
+    document.removeEventListener("keydown", onKey);
+    if (location.hash.startsWith("#quiz=")) history.replaceState(null, "", location.pathname + location.search);
+    opener?.focus();
+  }
+
+  function meet(person) {
+    list = person && quizList(person);
+    name = person?.name || "your friend";
+    asDialog(modal, list ? `How well do you know ${name}?` : "Quiz link");
+    if (!list) {
+      box.innerHTML = `<h3>${person ? "That list is too short for a quiz" : "This quiz link doesn't work"}</h3>
+        <p class="fineprint">${person ? `It takes ${QUIZ_MIN} ranked movies or shows.` : "Part of it may have been lost on the way. Ask for the link again."}</p>
+        <button class="cmpbtn primary" data-henry>Play Henry's quiz</button>
+        <button class="cmpbtn" data-close>Close</button>`;
+    } else {
+      const best = quizBest(name), n = quizPairs(list.length).length;
+      box.innerHTML = `<h3>How well do you know ${esc(name)}?</h3>
+        <p class="fineprint">${n} questions about ${esc(name)}'s ${list.length} ranked ${list === person.shows ? "shows" : "movies"}. Which one is higher on the list?${best ? ` Your best: ${best.right} of ${best.of}.` : ""}</p>
+        <button class="cmpbtn primary" data-play>Start</button>
+        <button class="cmpbtn" data-close>Close</button>`;
+    }
+    askedAt = 0;
+    $$("button").focus();
+  }
+
+  const titles = () => { const p = pairs[round].map((i) => list[i].t); return flipped ? p.reverse() : p; };
+  function ask() {
+    answered = false;
+    flipped = Math.random() < 0.5;
+    askedAt = performance.now();
+    box.innerHTML = `<div class="qr-top"><span class="qr-count">${round + 1} of ${pairs.length}</span><button class="cmpbtn small" data-close>Close</button></div>
+      <h3>Which one does ${esc(name)} rank higher?</h3>
+      <div class="h2h-pair">${titles().map((t, i) => `<button class="h2hpick" data-pick="${i}">${posterImg(t)}<span class="h2hname">${t}</span></button>`).join("")}</div>
+      <p class="qr-title" role="status"></p>
+      <button class="cmpbtn" data-next>Next</button>`;
+    $$("[data-pick]").focus();
+    if (pairs[round + 1]) pairs[round + 1].forEach((i) => preloadPoster(list[i].t));
+  }
+
+  function pick(i) {
+    if (answered) return;
+    answered = true;
+    const [a, b] = pairs[round], ok = flipped ? i === 1 : i === 0;
+    if (ok) right++; else missed.push([a, b]);
+    box.querySelectorAll("[data-pick]").forEach((btn, k) => {
+      const at = k === (flipped ? 1 : 0) ? a : b;
+      btn.classList.add(at === a ? "higher" : "lower");
+      btn.insertAdjacentHTML("beforeend", `<b class="quiz-rank">#${at + 1}</b>`);
+    });
+    $$("[role=status]").textContent = `${ok ? "Right" : "No"}: #${a + 1} and #${b + 1}.`;
+    $$("[data-next]").classList.add("on");
+    $$("[data-next]").focus();
+    timer = setTimeout(next, ok ? 1800 : 3000);
+  }
+
+  function next() {
+    clearTimeout(timer);
+    round++;
+    if (round < pairs.length) return ask();
+    saveQuizBest(name, right, pairs.length);
+    const share = right / pairs.length, best = quizBest(name);
+    box.innerHTML = `<h3>${right} of ${pairs.length}. ${share >= 0.8 ? `You know ${esc(name)}'s taste.` : share >= 0.5 ? `You know some of ${esc(name)}'s taste.` : `${esc(name[0].toUpperCase() + name.slice(1))} surprised you.`}</h3>
+      ${best && best.right / best.of > share ? `<p class="fineprint">Your best: ${best.right} of ${best.of}.</p>` : ""}
+      ${missed.length ? `<p class="fineprint">The ones you missed:</p><ul class="quiz-missed">${missed.map(([a, b]) =>
+        `<li>${list[a].t} <b>#${a + 1}</b> is above ${list[b].t} <b>#${b + 1}</b></li>`).join("")}</ul>` : ""}
+      <button class="cmpbtn primary" data-play>Play again</button>
+      <button class="cmpbtn" data-result>Copy my result</button>
+      <p class="fineprint" role="status">Only you can see this. Send ${esc(name)} your score.</p>
+      <textarea class="cmptext" readonly rows="2" aria-label="Your result" hidden></textarea>
+      <button class="cmpbtn" data-mine>Make your own</button>
+      <button class="cmpbtn" data-close>Close</button>`;
+    askedAt = performance.now();
+    $$("button").focus();
+  }
+
+  box.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button");
+    if (!btn || performance.now() - askedAt < 300) return; // the second half of a double tap
+    const d = btn.dataset;
+    if ("close" in d) close();
+    else if (d.pick) pick(Number(d.pick));
+    else if ("next" in d) next();
+    else if ("henry" in d) meet(HENRY_BOARD());
+    else if ("play" in d) {
+      pairs = quizPairs(list.length);
+      round = right = 0;
+      missed = [];
+      ask();
+    } else if ("mine" in d) {
+      close();
+      leaveShowcase();
+      if (currentView !== "rankings") $('nav.tabs button[data-view="rankings"]').click();
+      openQuickRank();
+    } else if ("result" in d) {
+      const copied = await copyText(`I got ${right} of ${pairs.length} on "How well do you know ${name}?" ${location.origin}${location.pathname}`, $$("textarea"));
+      if (modal.isConnected && $$("[data-result]")) $$("[role=status]").textContent = `${copied ? "Copied." : "Copy the line below."} Send ${name} your score.`;
+    }
+  });
+  function onKey(e) {
+    if (e.key === "Escape") return close();
+    if (e.repeat && e.key === "Enter") e.preventDefault();
+  }
+  document.addEventListener("keydown", onKey);
+  const watcher = onBackPress(close);
+  meet(who);
+}
+
 // ---- Compare: two boards side by side, read-only ----
 // Other boards come from the other names signed in on this browser, Henry's
 // published list (HENRY), or snapshots pasted in from a share link. Nothing
@@ -2631,12 +3040,31 @@ function shareCode(name, board, date) {
   }));
 }
 
+// kind "add" opens on Compare, "quiz" starts the quiz.
+const boardLink = (kind, board) => `${location.origin}${location.pathname}#${kind}=${shareCode(account ?? "", board, new Date().toLocaleDateString("en-CA"))}`;
+
+// A browser that refuses the clipboard gets the text selected in `box`, to copy by hand.
+async function copyText(text, box) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {}
+  box.value = text;
+  box.hidden = false;
+  box.select();
+  return false;
+}
+
+// The longer of someone's two lists, or null when neither is long enough to ask about.
+const QUIZ_MIN = 8;
+const quizList = ({ movies, shows }) => {
+  const list = shows.length > movies.length ? shows : movies;
+  return list.length >= QUIZ_MIN ? list : null;
+};
+
 // Pasted text is untrusted: a share link or a bare code, size-capped and
 // shape-checked. Returns the raw payload or null; its lists still need cleaning.
 function decodeShare(text) {
   text = String(text ?? "").trim();
   if (!text || text.length > SHARE_MAX) return null;
-  const code = text.match(/(?:^|[#?&])add=([A-Za-z0-9_-]+)/)?.[1] ?? text;
+  const code = text.match(/(?:^|[#?&])(?:add|quiz)=([A-Za-z0-9_-]+)/)?.[1] ?? text;
   if (!/^[A-Za-z0-9_-]+$/.test(code)) return null;
   let raw;
   try { raw = JSON.parse(fromB64(code)); } catch { return null; }
@@ -2789,6 +3217,8 @@ function renderCompare() {
     <div class="panel cmppanel">
       <h2>Compare <span class="note">two boards side by side</span></h2>
       <div class="cmppick">${pick("a", compareState.a)}<span class="vs">vs</span>${B ? pick("b", compareState.b) : ""}</div>
+      <div class="cmppick">${[A, B].filter((p) => p && p.id !== "me" && quizList(p.board)).map((p) =>
+        `<button class="cmpbtn primary" data-quiz="${esc(p.id)}">Quiz: how well do you know ${esc(p.short)}?</button>`).join("")}</div>
       <div class="vsswitch"><span class="seg">${["movies", "shows"].map((k) =>
         `<button class="segbtn${k === compareState.kind ? " active" : ""}" data-kind="${k}" aria-pressed="${k === compareState.kind}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("")}</span></div>
       ${body}
@@ -2798,6 +3228,7 @@ function renderCompare() {
         <h2>Share my ranking</h2>
         ${canShare ? `<p class="fineprint">A link with your movie and show rankings as they are right now. Whoever opens it can add it to their Compare tab; it doesn't update itself. New phone or browser? Open it there and tap "It's mine".</p>
           <button class="cmpbtn" id="cmp-copy">Copy share link</button>
+          ${quizList(mine) ? `<button class="cmpbtn" id="cmp-quiz">Copy a quiz about my list</button>` : ""}
           <textarea id="cmp-link" class="cmptext" readonly rows="2" aria-label="Your share link" hidden></textarea>`
         : `<p class="fineprint">Rank something on the Rankings tab first${account ? "" : " (sign in so it's saved under your name)"}.</p>`}
       </div>
@@ -2832,13 +3263,14 @@ function renderCompare() {
     compareState.msg = `Removed ${btn.dataset.remove}'s snapshot.`;
     renderCompare();
   }));
-  $("#cmp-copy")?.addEventListener("click", async () => {
-    const link = `${location.origin}${location.pathname}#add=${shareCode(account ?? "", mine, new Date().toLocaleDateString("en-CA"))}`;
-    const box = $("#cmp-link");
-    box.value = link;
-    box.hidden = false;
-    try { await navigator.clipboard.writeText(link); $("#cmp-copy").textContent = "Copied ✓"; }
-    catch { box.select(); $("#cmp-copy").textContent = "Copy the link below"; }
+  view.querySelectorAll("[data-quiz]").forEach((btn) => btn.addEventListener("click", () => {
+    const p = find(btn.dataset.quiz);
+    openQuiz({ movies: p.board.movies, shows: p.board.shows, name: p.short });
+  }));
+  for (const [id, kind] of [["#cmp-copy", "add"], ["#cmp-quiz", "quiz"]]) $(id)?.addEventListener("click", async () => {
+    $("#cmp-link").value = boardLink(kind, mine);
+    $("#cmp-link").hidden = false;
+    $(id).textContent = await copyText($("#cmp-link").value, $("#cmp-link")) ? "Copied ✓" : "Copy the link below";
   });
   const paste = $("#cmp-paste"), nameIn = $("#cmp-name");
   // Re-renders (a select, Movies/Shows) rebuild the form from pending, so edits go there too.
@@ -3015,6 +3447,10 @@ function openFromHash() {
     if (!got) compareState.msg = "That link doesn't read as a Marvel Ranked share link.";
     history.replaceState(null, "", "#compare");
     view = "compare";
+  }
+  if (view.startsWith("quiz=")) { // over whatever a plain visit shows; the hash stays, so a reload starts it again
+    openQuiz(parseShareCode(view));
+    return false;
   }
   if (view === "rankings" || !Object.hasOwn(views, view)) return false;
   showcase = false; // a tab link skips the showcase, like "Make your own"
