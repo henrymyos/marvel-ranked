@@ -42,6 +42,10 @@ The Compare tab (`#compare`) puts two boards side by side, read-only: your own, 
 
 On the Rankings tab the whole box drags (`makeDraggable`): a mouse after a few pixels, a finger after holding 250 ms, so a swipe scrolls. A tap, click or Enter opens the title's popup to rate it, move it to a number or unrank it; the arrow keys move a focused title. "Clear rankings" empties movies, shows or both after a confirm, with 5 s of Undo. "View" hides the phase lists, Coming up, movies or shows, and shows covers in the rankings; it is kept per name in `marvelRankedView.v1:<name>` (`tests/box-drag.test.mjs`, `tests/clear-view.test.mjs`).
 
+"Quick rank" shows the unranked titles one poster at a time in release order; one tap rates a title 9, 7, 5 or 3 and saves (`openQuickRank`). "Haven't seen it" leaves a title unranked and remembers it per name in `marvelRankedUnseen.v1:<name>`. Done offers the usual Undo for the whole run. "Settle the order" is the head-to-head popup limited to neighbours with the same rating, so ratings never change (`tests/quick-rank.test.mjs`).
+
+"How well do you know …?" asks ten "which is higher?" questions about a board with 8 or more ranked movies or shows. It opens from Compare or from a link, `#quiz=` plus the same code as a share link. The whole list is in the link, so there is no server and nobody but the player sees the score. The only thing it saves is the best score per person, `marvelRankedQuizBest.v1` (`tests/quiz.test.mjs`).
+
 The Stats tab's "Your year in Marvel" lists one release year's rated movies and shows together, with a shareable card.
 
 ## Tests
