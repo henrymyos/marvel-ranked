@@ -30,9 +30,11 @@ node scripts/fetch-rt.mjs                    # rt.js
 node scripts/fetch-characters.mjs            # characters.js + art/characters/
 ```
 
-Each tab has its own link: `#xmen`, `#upcoming`, … (the tab names in `index.html`); a link to a tab skips the first-visit showcase.
+Each tab has its own link: `#xmen`, `#upcoming`, … (the tab names in `index.html`).
 
-Rankings live only on the site: each browser keeps its boards in localStorage (no server, no sync), one board per signed-in name (`marvelRankedEdits.v2:<name>`, `marvelRankedGuesses.v2:<name>`) plus the signed-out board on the plain keys, so one name never changes another's. Before 2026-12-09 all names in a browser shared the plain keys; the first name signed in after that keeps a copy of that board, later names start empty. Signing in as "Henry" with nothing saved under that name starts from `HENRY` in `data.js`. The Google Sheet sync was retired on 2026-11-30.
+Rankings live only on the site: each browser keeps its boards in localStorage (no server, no sync), one board per signed-in name (`marvelRankedEdits.v2:<name>`, `marvelRankedGuesses.v2:<name>`), so one name never changes another's. Before 2026-12-09 all names in a browser shared the plain keys; the first name signed in after that keeps a copy of that board, later names start empty. Signing in as "Henry" with nothing saved under that name starts from `HENRY` in `data.js`. The Google Sheet sync was retired on 2026-11-30.
+
+"Signed in" means a name saved in this browser (`marvelRankedUser`); there is no password and no server. Signed out, every tab with rankings shows a sign-in prompt (`gatePanel`) and nothing saved here is read or written: `store` is an empty in-memory store, only `disk` is localStorage. "Try it without saving" opens an empty board in that memory, gone on reload. Upcoming, quiz links and share links work signed out; a share link shows only the list it carries. Boards ranked signed out before 2026-12-26 stay on the plain keys: the first name to sign in gets a copy, later names can load it from "Paste rankings" (`tests/signed-out.test.mjs`).
 
 After one visit the site opens without a connection (`sw.js`, network first, the saved copy after 3 s without an answer; covers from other hosts may be missing). A new file loaded by `index.html` goes in its `SHELL` list.
 

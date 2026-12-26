@@ -3,19 +3,20 @@ const $ = (sel) => document.querySelector(sel);
 // Blocked storage (Safari's "Block All Cookies", some in-app browsers) throws
 // on any localStorage access, which would stop this script before anything
 // renders. Fall back to memory: edits then last for the visit only.
-const store = (() => {
+const memoryStore = () => {
+  const m = new Map();
+  return {
+    memory: true, // saveStatus says edits won't survive a reload
+    getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => void m.set(k, String(v)),
+    removeItem: (k) => void m.delete(k),
+  };
+};
+const disk = (() => {
   try {
     localStorage.getItem("x");
     return localStorage;
-  } catch {
-    const m = new Map();
-    return {
-      memory: true, // saveStatus says edits won't survive a reload
-      getItem: (k) => (m.has(k) ? m.get(k) : null),
-      setItem: (k, v) => void m.set(k, String(v)),
-      removeItem: (k) => void m.delete(k),
-    };
-  }
+  } catch { return memoryStore(); }
 })();
 
 const avg = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
@@ -65,14 +66,17 @@ let unwatchedShows = byRelease([...SHOW_META.values(), ...UNWATCHED_META.values(
 // that stay in this browser.
 const USER_KEY = "marvelRankedUser";
 let account = null;
-try { account = store.getItem(USER_KEY) || null; } catch {}
+try { account = disk.getItem(USER_KEY) || null; } catch {}
 const VALID_USER = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,23}$/;
 if (account && !VALID_USER.test(account)) account = null;
-store.removeItem("marvelRankedOwnerSecret"); // left over from the sheet sync's owner box
+disk.removeItem("marvelRankedOwnerSecret"); // left over from the sheet sync's owner box
+// Signed out, nothing saved in this browser is read or changed: every board, setting, friend's
+// list and quiz score comes from an empty store that a reload clears.
+const store = account ? disk : memoryStore();
 
 // Edits live in this browser only (there is no server copy), one board per
 // name: two names signed in on one browser must never share or overwrite a
-// board. Signed out uses the plain keys. The ".v2" keys date from the
+// board. The plain keys hold what was ranked signed out until 2026-12-26 (see oldGuestBoard). The ".v2" keys date from the
 // accounts era: v1 caches were written back when the site was single-user,
 // so a device that visited before accounts existed would otherwise show
 // those rankings to a signed-out visitor.
@@ -83,7 +87,7 @@ const boardKeys = (name) => {
 
 // Until 2026-12-09 every name in a browser shared the plain keys. The first
 // name signed in after that keeps the shared board (a copy: the plain keys
-// stay as the signed-out board); every later name starts empty.
+// stay as they are); every later name starts empty.
 const CLAIMED_KEY = "marvelRankedSharedClaimed";
 function claimSharedBoard(store, name) {
   if (!name || store.getItem(CLAIMED_KEY) !== null) return;
@@ -102,17 +106,17 @@ function claimSharedBoard(store, name) {
   // Flag last: a copy that fails (storage full) leaves the claim for the next visit.
   store.setItem(CLAIMED_KEY, name);
 }
-try { claimSharedBoard(store, account); } catch {} // full storage must not stop the app booting
+try { claimSharedBoard(disk, account); } catch {} // full storage must not stop the app booting
 const [EDITS_KEY, GUESS_KEY] = boardKeys(account);
-store.removeItem("marvelRankedEdits");
-store.removeItem("marvelRankedGuesses");
+disk.removeItem("marvelRankedEdits");
+disk.removeItem("marvelRankedGuesses");
 
 // Saving writes this tab's whole board, so a tab still showing an older copy
 // (left open while another tab, or another sign-in, changed it) would quietly
 // undo those edits on its next drag. Reload whenever storage stops matching
 // what this tab last loaded or saved; suspended phone tabs miss "storage"
 // events, so check again whenever the page comes back into view.
-const boardSnapshot = () => [USER_KEY, EDITS_KEY, GUESS_KEY].map((k) => store.getItem(k)).join("\n");
+const boardSnapshot = () => [disk.getItem(USER_KEY), store.getItem(EDITS_KEY), store.getItem(GUESS_KEY)].join("\n");
 let lastSeen = boardSnapshot();
 function reloadIfStale() {
   if (boardSnapshot() !== lastSeen) location.reload();
@@ -131,7 +135,7 @@ function persist(...entries) {
   if (boardSnapshot() !== lastSeen) return location.reload();
   try {
     entries.forEach(([key, value]) => store.setItem(key, value));
-    saveStatus(store.memory ? "blocked" : "saved");
+    saveStatus(disk.memory ? "blocked" : store.memory ? "guest" : "saved");
   } catch {
     saveStatus("failed"); // storage full or refused: the edit lives only until this tab closes
   }
@@ -240,73 +244,47 @@ if (account?.trim().toLowerCase() === "henry" && store.getItem(EDITS_KEY) === nu
   applyPack(HENRY);
 }
 
-// A shared link should land on a board with something on it. A first-time
-// visitor — no account, nothing ranked in this browser yet — gets an example
-// top 10, so the rankings, stats and comparison tabs all have something to
-// show instead of an empty grid. It is never saved: the first edit makes the
-// board theirs, and "start from scratch" empties it for good.
-//
-// It reads as somebody's board — a filled top 10 like any other, no source
-// named — because that is what a visitor should be looking at. Underneath,
-// the ten titles and their scores come from the IMDb snapshot rather than
-// anyone's real opinions: nobody's taste is on display, and the list needs
-// no upkeep of its own. Each score is stretched onto this site's 0–10 scale
-// first (IMDb's range across these films is only 5.4–8.4, so the raw numbers
-// would land as a flat row of 7s and 8s) — the same adjustment the
-// "vs IMDb & RT" tab makes.
-const DEMO_SIZE = 10;
-let demoMode = false;
+// Signed out, every tab with rankings shows a sign-in prompt instead. "Try it without saving"
+// opens an empty board that lives in this page only, never in the browser or an account.
+let trying = false;
+const signedOut = () => !account && !trying;
 
-function exampleTopTen() {
-  const scored = [...MOVIE_META.keys()]
-    .map((t) => ({ t, s: IMDB[t]?.rating }))
-    .filter((x) => x.s != null)
-    .sort((a, b) => b.s - a.s);
-  if (scored.length < DEMO_SIZE) return [];
-  const lo = Math.min(...scored.map((x) => x.s)), hi = Math.max(...scored.map((x) => x.s));
-  return scored.slice(0, DEMO_SIZE).map(({ t, s }) => ({ t, r: Math.round(((s - lo) / (hi - lo)) * 10) }));
+// What was ranked signed out while that was still saved. It stays in the browser.
+function oldGuestBoard() {
+  const [edits, saved] = boardKeys(null).map((k) => { try { return JSON.parse(disk.getItem(k)); } catch { return null; } });
+  return { ...cleanBoard(edits), guesses: knownGuesses(saved) };
 }
 
-if (!account && store.getItem(EDITS_KEY) === null) {
-  demoMode = applyPack({ movies: exampleTopTen() });
+const SIGN_IN = `<button class="cmpbtn primary" data-signin>Sign in or create an account</button>`;
+function gatePanel() {
+  // The first name to sign in gets the old signed-out board (claimSharedBoard).
+  const waiting = disk.getItem(CLAIMED_KEY) === null && !boardIsEmpty(oldGuestBoard());
+  return `<div class="panel gate">
+    <h2>Your rankings go here</h2>
+    ${disk.memory ? `<p>This browser blocks storage, so it can't save rankings.</p>` : `
+    <p>${waiting ? "The rankings made here are still saved. Sign in to get them back." : "Sign in to save your Marvel rankings in this browser. All it takes is a name."}</p>
+    ${SIGN_IN}`}
+    <button class="cmpbtn" data-try>Try it without saving</button>
+  </div>`;
 }
 
-// The showcase is the first thing a shared link shows; the banner belongs to
-// the working board behind it, so only one of the two is ever up.
-let showcase = demoMode;
-
-// Ends the example — called from saveEdits, so every path that writes a
-// ranking (a drag, an undo, "start from scratch") lands here exactly once.
-function endDemo() {
-  if (!demoMode) return;
-  demoMode = false;
-  renderDemoBanner();
-}
-
-function renderDemoBanner() {
-  const existing = document.querySelector(".demo-banner");
-  if (!demoMode || showcase) { existing?.remove(); return; }
-  if (existing) return;
+function startTrying() {
+  trying = true;
   const el = document.createElement("div");
-  el.className = "demo-banner";
+  el.className = "try-banner";
   // Sits between nav and main, so name it as a landmark or screen readers skip it in landmark navigation.
   el.setAttribute("role", "region");
-  el.setAttribute("aria-label", "Example board");
-  el.innerHTML = `👋&nbsp;<strong>Example board</strong> Someone else's top 10, so there's something here
-    on a first visit. Drag a movie to make this board yours, or
-    <button id="demo-clear">start from scratch</button>.
-    <button class="cmpbtn primary" id="demo-quick">Rank them in a few minutes</button>`;
-  document.querySelector("nav.tabs").after(el);
-  el.querySelector("#demo-quick").addEventListener("click", openQuickRank);
-  el.querySelector("#demo-clear").addEventListener("click", clearDemo);
+  el.setAttribute("aria-label", "Not saved");
+  el.innerHTML = `<span><strong>Just trying it out.</strong> This board isn't saved: it's gone when you reload, leave or sign in.</span>
+    ${disk.memory ? "" : SIGN_IN}`;
+  $("nav.tabs").after(el);
+  $('nav.tabs button[data-view="rankings"]').click();
 }
 
-function clearDemo() {
-  movies.length = 0;
-  unrankedMovies = byRelease([...MOVIE_META.values()]);
-  saveEdits(); // ends the example and remembers the empty board across reloads
-  views[currentView]();
-}
+document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-signin]")) showSignin();
+  else if (e.target.closest("[data-try]")) startTrying();
+});
 
 // Moving to a new phone or browser: a share link may become this browser's own
 // board, but only while no ranking is saved here, so it can never replace one.
@@ -318,25 +296,20 @@ function adoptBoard(board) {
   return true;
 }
 
-// Undoing over the example board leaves an empty one, not the example as theirs.
-const undoSnapshot = () => ({ ...snapshotState(), ...(demoMode && { movies: [], shows: [], unwatched: [] }) });
-
 // Without guesses (a share link carries none) the ones here stay.
 function replaceBoard(board) {
-  const before = undoSnapshot();
+  const before = snapshotState();
   // Guesses first: they carry the legacy store, which applyPack reads.
   if (board.guesses) {
     guesses = board.guesses;
     legacyPromoted = guesses[LEGACY_STORE] ?? {};
   }
   applyPack({ movies: board.movies, shows: board.shows, unwatched: [] });
-  showcase = false;
   saveEdits();
   offerUndo(before);
 }
 
 function saveEdits() {
-  endDemo();
   const pack = (xs) => [...xs].sort((a, b) => a.rank - b.rank).map((i) => ({ t: i.title, r: i.rating }));
   legacyPromoted = Object.fromEntries([
     ...shows.filter((s) => LEGACY_META.has(s.title)).map((s) => [s.title, s.rating]),
@@ -587,8 +560,7 @@ function rankSeq(items) {
 }
 
 function avgChip(items) {
-  // A top-10-only example has no meaningful average.
-  if (!items.length || demoMode) return "";
+  if (!items.length) return "";
   return `<span class="avgchip" title="average rating">avg ${fmt(avg(items.map((i) => i.rating)))}</span>`;
 }
 
@@ -890,77 +862,9 @@ document.addEventListener("click", (e) => {
   if (go) document.querySelector(`nav.tabs button[data-view="${go.dataset.goto}"]`)?.click();
 });
 
-// First visit lands on the picture people actually share: the top 10 as
-// covers alone, in the podium the "top 10 card" draws — #1 big in the middle,
-// then rows of four and three. The working board is one click (or one tab)
-// away, and any way out of here is permanent for the session.
-function showcaseCell(item) {
-  // 250 px thumb: the originals are only 220-260 px wide but up to 186 KB;
-  // the thumb is ~1/3 the bytes and the same URL the hero collage caches.
-  const src = coverThumb(COVERS[item.title], 250);
-  return `<figure title="${item.title}">
-    ${src ? `<img src="${src}" alt="${item.title}">`
-      : `<span class="noimg">${item.title.replace(/[^A-Z]/g, "").slice(0, 2) || item.title[0]}</span>`}
-    <span class="badge">${item.rank}</span>
-    <figcaption aria-hidden="true">${item.title}${item.year ? `<span>${item.year}</span>` : ""}</figcaption>
-  </figure>`;
-}
-
-// Desktop only (CSS hides it under 1024 px): the numbers behind the board,
-// all counted from the loaded lists, never made up.
-function showcaseSide() {
-  const tile = (n, label) => `<div class="sc-stat"><span class="sc-num">${n}</span><span class="sc-label">${label}</span></div>`;
-  const soon = new Set(comingUp);
-  const next = upcomingReleases(comingUp, new Date().toLocaleDateString("en-CA"), isUpcomingShow)
-    .filter((r) => soon.has(r.title)).slice(0, 4).map((r) => r.title);
-  return `<aside class="showcase-side" aria-label="By the numbers">
-    <div class="sc-card">
-      <p class="sc-head">By the numbers</p>
-      <div class="sc-stats">
-        ${tile(movies.length + shows.length, "Ranked")}${tile(unrankedMovies.length + unwatchedShows.length, "Waiting to rank")}
-        ${tile(movies.length + shows.length + unrankedMovies.length + unwatchedShows.length, "Out so far")}${tile(comingUp.length, "Coming up")}
-      </div>
-      <button type="button" class="sc-link" id="showcase-stats">Stats &amp; phases →</button>
-    </div>
-    ${next.length ? `<div class="sc-card">
-      <p class="sc-head">Coming up next</p>
-      <ol class="sc-next">${next.map((t) => `<li>${t}</li>`).join("")}</ol>
-    </div>` : ""}
-  </aside>`;
-}
-
-function renderShowcase() {
-  // Nothing but the board: the tabs belong to the app the button opens.
-  document.body.classList.add("showcase-on");
-  const top = byRank(movies).slice(0, 10);
-  const cell = (rank) => (top[rank - 1] ? showcaseCell(top[rank - 1]) : "");
-  $("#view").innerHTML = `
-    <div class="showcase">
-      <p class="showcase-sub">MY TOP 10 MOVIES</p>
-      <div class="showcase-podium">${cell(2)}${cell(1)}${cell(3)}</div>
-      ${showcaseSide()}
-      <div class="showcase-row">${[4, 5, 6, 7, 8, 9, 10].map(cell).join("")}</div>
-      <div class="showcase-cta"><button id="showcase-start">Make your own</button></div>
-    </div>`;
-  $("#showcase-start").addEventListener("click", leaveShowcase);
-  $("#showcase-stats").addEventListener("click", () => {
-    leaveShowcase();
-    document.querySelector('nav.tabs button[data-view="phases"]').click();
-  });
-}
-
-function leaveShowcase() {
-  if (!showcase) return;
-  showcase = false;
-  document.body.classList.remove("showcase-on");
-  renderDemoBanner();
-  views[currentView]();
-}
-
 function renderRankings() {
-  if (showcase) return renderShowcase();
   closeGuessPop();
-  const edited = store.getItem(EDITS_KEY) !== null;
+  const edited = account && store.getItem(EDITS_KEY) !== null;
   const prefs = loadViewPrefs();
   const how = matchMedia("(pointer: coarse)").matches ? "hold and drag to move, tap to rate" : "drag to move, click to rate";
   const upMovies = comingUp.filter((t) => !isUpcomingShow(t));
@@ -977,7 +881,7 @@ function renderRankings() {
           <button class="cmpbtn" id="quick-rank">Quick rank</button>
           ${boardIsEmpty(ownBoard()) ? "" : `<button class="cmpbtn" id="board-copy">Copy my rankings</button>`}
           <button class="cmpbtn" id="board-paste">Paste rankings</button>
-          ${!demoMode && movies.length + shows.length ? `<button class="cmpbtn" id="board-clear">Clear rankings</button>` : ""}
+          ${movies.length + shows.length ? `<button class="cmpbtn" id="board-clear">Clear rankings</button>` : ""}
           <span class="fineprint" id="board-msg" role="status"></span>
         </div>
         <div class="boardbar findbar">
@@ -1403,7 +1307,7 @@ function openDetail(title) {
     ${last > 1 ? `<form class="placeform"><label>${item ? "Move to" : "Rank it"} # <input type="number" inputmode="numeric" min="1" max="${last}"
       required value="${item?.rank ?? ""}"></label><button class="cmpbtn">Move</button></form>` : ""}`;
 
-  const src = coverThumb(COVERS[title], 250); // shown at <= 210 px; same URL as the showcase/hero
+  const src = coverThumb(COVERS[title], 250); // shown at <= 210 px; same URL as the hero
   const opener = document.activeElement;
   const modal = document.createElement("div");
   modal.className = "share-modal";
@@ -2504,8 +2408,7 @@ function knownGuesses(raw) {
   return out;
 }
 
-// The example top 10 isn't anybody's board, so it is never copied or counted.
-const ownBoard = () => ({ movies: demoMode ? [] : packOf(movies), shows: demoMode ? [] : packOf(shows), guesses: knownGuesses(guesses) });
+const ownBoard = () => ({ movies: packOf(movies), shows: packOf(shows), guesses: knownGuesses(guesses) });
 const boardIsEmpty = (b) => !boardCounts(b);
 
 const boardText = (b) => toB64(JSON.stringify({
@@ -2610,9 +2513,11 @@ function openClearBoard() {
 
 // Paste dialog. With copyText it shows that text to copy by hand instead (the clipboard was refused).
 function openPasteBoard(copyText) {
+  const old = !copyText && account && !boardIsEmpty(oldGuestBoard());
   const { modal, close } = boardDialog(copyText ? "Copy my rankings" : "Paste rankings", `
     <textarea class="cmptext" rows="4" ${copyText ? "readonly" : `maxlength="${SHARE_MAX}" placeholder="paste the text from Copy my rankings"`}
       aria-label="Rankings text" spellcheck="false" autocapitalize="off"></textarea>
+    ${old ? `<button class="cmpbtn" data-old>Use the rankings made here signed out</button>` : ""}
     <p class="fineprint" role="status">${copyText ? "This browser blocked the copy. Select all of this text and copy it." : ""}</p>
     <div class="share-actions">
       ${copyText ? "" : `<button class="cmpbtn" data-replace disabled>Use these rankings</button>`}
@@ -2623,14 +2528,16 @@ function openPasteBoard(copyText) {
   if (copyText) { box.value = copyText; box.select(); return; }
   const go = modal.querySelector("[data-replace]");
   let got = null;
-  box.addEventListener("input", () => {
+  const read = () => {
     got = parseBoardText(box.value);
     const mine = ownBoard();
     go.disabled = !got;
     go.textContent = got && !boardIsEmpty(mine) ? "Replace my rankings" : "Use these rankings";
     modal.querySelector("[role=status]").textContent = got ? pastePreview(got, mine)
       : box.value.trim() ? "That isn't a copied Marvel Ranked ranking. Copy it again and paste all of it." : "";
-  });
+  };
+  box.addEventListener("input", read);
+  if (old) modal.querySelector("[data-old]").addEventListener("click", () => { box.value = boardText(oldGuestBoard()); read(); });
   go.addEventListener("click", () => {
     close();
     replaceBoard(got);
@@ -2653,21 +2560,17 @@ function saveUnseen(unseen) {
   try { store.setItem(UNSEEN_KEY, JSON.stringify([...unseen])); } catch { saveStatus("failed"); }
 }
 
-// The example board isn't theirs, so over it every movie is still to rank.
-const quickList = (kind) => (demoMode ? [] : kind === "movies" ? movies : shows);
+const quickList = (kind) => (kind === "movies" ? movies : shows);
 const quickPool = (kind) => (kind === "shows" ? byRelease(unwatchedShows.map(promotedShow))
-  : byRelease(demoMode ? [...MOVIE_META.values()] : unrankedMovies.map((t) => MOVIE_META.get(t))));
+  : byRelease(unrankedMovies.map((t) => MOVIE_META.get(t))));
 
 function quickAnswer(title, rating) {
-  if (demoMode) {
-    movies.length = 0;
-    unrankedMovies = byRelease([...MOVIE_META.values()]);
-  }
   const unseen = loadUnseen();
   if (rating == null) unseen.add(title); else unseen.delete(title);
   saveUnseen(unseen);
-  if (rating != null) moveTitle(title, { rating });
-  if (rating != null || demoMode) saveEdits();
+  if (rating == null) return;
+  moveTitle(title, { rating });
+  saveEdits();
 }
 
 // The best-reviewed movies they said they haven't seen; shows have no IMDb rating here.
@@ -2685,7 +2588,7 @@ const preloadPoster = (title) => { const src = coverThumb(COVERS[title], 250); i
 
 function openQuickRank() {
   dismissUndo();
-  const before = undoSnapshot(), unseenBefore = loadUnseen();
+  const before = snapshotState(), unseenBefore = loadUnseen();
   const taken = []; // the board and the unseen list before each answer
   let kind = "movies", title = null, askedAt = 0; // title: the one being asked, null on the other screens
   const opener = document.activeElement;
@@ -2718,7 +2621,7 @@ function openQuickRank() {
     };
     askedAt = performance.now();
     box.innerHTML = `<h3>Quick rank</h3>
-      <p class="fineprint">One poster at a time, one tap each. It saves as you go, so stop whenever you like.</p>
+      <p class="fineprint">One poster at a time, one tap each. ${account ? "It saves as you go, so stop" : "Stop"} whenever you like.</p>
       ${row("movies", "Movies")}${row("shows", "Shows")}
       <button class="cmpbtn" data-close>Cancel</button>`;
     $$("[data-kind]").focus();
@@ -2756,7 +2659,7 @@ function openQuickRank() {
   }
 
   function answer(i) {
-    taken.push({ snap: undoSnapshot(), unseen: loadUnseen() });
+    taken.push({ snap: snapshotState(), unseen: loadUnseen() });
     quickAnswer(title, QUICK_ANSWERS[i][1]);
     ask();
   }
@@ -2823,7 +2726,7 @@ function openQuickRank() {
       restoreState(last.snap);
       saveUnseen(last.unseen);
       saveEdits();
-      if (!taken.length) views[currentView](); // the example board ended with the first answer, and close() redraws only after one
+      if (!taken.length) views[currentView](); // close() redraws only after an answer
       ask();
     } else if ("done" in d) taken.length || quickList(kind).length ? finish() : close();
     else if ("again" in d) {
@@ -2994,9 +2897,8 @@ function openQuiz(who) {
       ask();
     } else if ("mine" in d) {
       close();
-      leaveShowcase();
       if (currentView !== "rankings") $('nav.tabs button[data-view="rankings"]').click();
-      openQuickRank();
+      if (!signedOut()) openQuickRank();
     } else if ("result" in d) {
       const copied = await copyText(`I got ${right} of ${pairs.length} on "How well do you know ${name}?" ${location.origin}${location.pathname}`, $$("textarea"));
       if (modal.isConnected && $$("[data-result]")) $$("[role=status]").textContent = `${copied ? "Copied." : "Copy the line below."} Send ${name} your score.`;
@@ -3128,7 +3030,7 @@ function comparePeople(store, me, mine) {
     try { raw = JSON.parse(store.getItem(k)); } catch {}
     people.push({ id: `local:${name}`, label: `${name} (this browser)`, short: name, board: cleanBoard(raw) });
   }
-  if (meKey !== "henry")
+  if (meKey && meKey !== "henry") // signed out, only lists from a link show
     people.push({ id: "henry", label: "Henry (published list)", short: "Henry", board: cleanBoard(HENRY) });
   for (const [key, f] of Object.entries(loadFriends(store)).sort())
     people.push({ id: `friend:${key}`, label: `${f.name} (shared${f.date ? ` ${f.date}` : ""})`, short: f.name, board: f, friend: f.name });
@@ -3188,8 +3090,7 @@ function cmpRow(r, A, B) {
 }
 
 function renderCompare() {
-  // The example top 10 isn't anybody's board, so it never shows or travels as "you".
-  const mine = demoMode ? { movies: [], shows: [] } : { movies: packOf(movies), shows: packOf(shows) };
+  const mine = { movies: packOf(movies), shows: packOf(shows) };
   const people = comparePeople(store, account, mine);
   const find = (id) => people.find((p) => p.id === id);
   if (!find(compareState.a)) compareState.a = "me";
@@ -3220,10 +3121,10 @@ function renderCompare() {
 
   const friends = people.filter((p) => p.friend);
   const canShare = mine.movies.length || mine.shows.length;
-  const canAdopt = nothingToLose();
+  const canAdopt = account && nothingToLose();
   const p = compareState.pending;
   $("#view").innerHTML = `
-    <div class="panel cmppanel">
+    ${!B && signedOut() ? gatePanel() : `<div class="panel cmppanel">
       <h2>Compare <span class="note">two boards side by side</span></h2>
       <div class="cmppick">${pick("a", compareState.a)}<span class="vs">vs</span>${B ? pick("b", compareState.b) : ""}</div>
       <div class="cmppick">${[A, B].filter((p) => p && p.id !== "me" && quizList(p.board)).map((p) =>
@@ -3231,11 +3132,11 @@ function renderCompare() {
       <div class="vsswitch"><span class="seg">${["movies", "shows"].map((k) =>
         `<button class="segbtn${k === compareState.kind ? " active" : ""}" data-kind="${k}" aria-pressed="${k === compareState.kind}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("")}</span></div>
       ${body}
-    </div>
+    </div>`}
     <div class="grid-2 section-gap cmpshare">
       <div class="panel">
         <h2>Share my ranking</h2>
-        ${canShare ? `<p class="fineprint">A link with your movie and show rankings as they are right now. Whoever opens it can add it to their Compare tab; it doesn't update itself. New phone or browser? Open it there and tap "It's mine".</p>
+        ${canShare ? `<p class="fineprint">A link with your movie and show rankings as they are right now. Whoever opens it can add it to their Compare tab; it doesn't update itself. New phone or browser? Open it there, sign in and tap "It's mine".</p>
           <button class="cmpbtn" id="cmp-copy">Copy share link</button>
           ${quizList(mine) ? `<button class="cmpbtn" id="cmp-quiz">Copy a quiz about my list</button>` : ""}
           <textarea id="cmp-link" class="cmptext" readonly rows="2" aria-label="Your share link" hidden></textarea>`
@@ -3243,7 +3144,7 @@ function renderCompare() {
       </div>
       <div class="panel">
         <h2>Add someone's ranking</h2>
-        ${p?.shared ? `<p class="fineprint">Someone shared their ranking with you. Check the name and add it${canAdopt ? `, or tap "It's mine" if it's your own` : ""}.</p>` : ""}
+        ${p?.shared ? `<p class="fineprint">Someone shared their ranking with you. Check the name and add it${canAdopt ? `, or tap "It's mine" if it's your own` : account ? "" : ". If it's your own, sign in first"}.</p>` : ""}
         <textarea id="cmp-paste" class="cmptext" rows="2" maxlength="${SHARE_MAX}" placeholder="paste a share link or code"
           aria-label="Share link or code">${esc(p?.text ?? "")}</textarea>
         <div class="cmpadd">
@@ -3254,7 +3155,7 @@ function renderCompare() {
         <p class="fineprint" id="cmp-msg" role="status">${esc(compareState.msg)}</p>
         ${friends.length ? `<ul class="cmpfriends">${friends.map((f) => `<li><span>${esc(f.label)}</span>
           <button class="cmpbtn small" data-remove="${esc(f.friend)}" aria-label="Remove ${esc(f.label)}">Remove</button></li>`).join("")}</ul>` : ""}
-        <p class="fineprint">Saved in this browser as a read-only snapshot. Paste a newer link with the same name to refresh it.</p>
+        <p class="fineprint">${account ? "Saved in this browser as a read-only snapshot." : "Signed out, it's gone when you reload or leave."} Paste a newer link with the same name to refresh it.</p>
       </div>
     </div>`;
   compareState.msg = "";
@@ -3309,7 +3210,7 @@ function renderCompare() {
     compareState.pending = null;
     compareState.b = `friend:${name.toLowerCase()}`;
     if (compareState.a === compareState.b) compareState.a = "me";
-    compareState.msg = `Saved ${name}'s ranking${got.date ? ` from ${got.date}` : ""}. It's a snapshot: paste a newer link to refresh it.`;
+    compareState.msg = `${account ? "Saved" : "Added"} ${name}'s ranking${got.date ? ` from ${got.date}` : ""}. It's a snapshot: paste a newer link to refresh it.`;
     renderCompare();
   });
 }
@@ -3325,6 +3226,8 @@ const views = {
   upcoming: renderUpcoming,
   compare: renderCompare,
 };
+for (const [name, draw] of Object.entries(views))
+  if (name !== "upcoming" && name !== "compare") views[name] = () => { signedOut() ? $("#view").innerHTML = gatePanel() : draw(); };
 
 let currentView = "rankings";
 
@@ -3370,8 +3273,6 @@ document.addEventListener("pointerover", (e) => {
 });
 window.addEventListener("scroll", () => { tipFor = null; tooltip.classList.remove("show"); }, true);
 
-renderDemoBanner();
-
 // Only the rows the banner can show: loading="lazy" still fetches the rows
 // its overflow hides (they're inside the lazy-load distance), 20+ posters on a
 // phone. Add everything, drop rows starting past the box (+ slack for the tilt)
@@ -3406,7 +3307,7 @@ function showSignin() {
     e.preventDefault();
     const name = input.value.trim();
     if (!VALID_USER.test(name)) { input.classList.add("bad"); input.focus(); return; }
-    store.setItem(USER_KEY, name);
+    disk.setItem(USER_KEY, name);
     location.reload();
   });
 }
@@ -3415,6 +3316,7 @@ function showSignin() {
 // warning that stays up when this browser won't keep the board.
 const SAVE_TEXT = {
   saved: "✓ Saved",
+  guest: "Not saved: sign in first",
   blocked: "⚠ Not saved: this browser blocks storage",
   failed: "⚠ Not saved: storage full or blocked",
 };
@@ -3438,9 +3340,10 @@ function renderAccount() {
     accountBox.innerHTML = `${status}<button id="signin" title="a username is all it takes — each name keeps its own rankings in this browser">Sign in</button>`;
     $("#signin").addEventListener("click", showSignin);
   }
-  if (store.memory) saveStatus("blocked");
+  if (disk.memory) saveStatus("blocked");
   $("#signout")?.addEventListener("click", () => {
-    store.removeItem(USER_KEY);
+    disk.removeItem(USER_KEY);
+    $("#view").innerHTML = ""; // a slow reload must not leave the rankings up for the next person
     location.reload();
   });
 }
@@ -3454,7 +3357,8 @@ function openFromHash() {
     const got = parseShareCode(location.hash);
     compareState.pending = { text: location.hash.slice(1), name: got?.name ?? "", shared: true };
     if (!got) compareState.msg = "That link doesn't read as a Marvel Ranked share link.";
-    history.replaceState(null, "", "#compare");
+    // Signed out the link stays, so signing in (a reload) finds it again.
+    if (account) history.replaceState(null, "", "#compare");
     view = "compare";
   }
   if (view.startsWith("quiz=")) { // over whatever a plain visit shows; the hash stays, so a reload starts it again
@@ -3462,14 +3366,12 @@ function openFromHash() {
     return false;
   }
   if (view === "rankings" || !Object.hasOwn(views, view)) return false;
-  showcase = false; // a tab link skips the showcase, like "Make your own"
-  renderDemoBanner();
   showView(view);
   return true;
 }
 // Back / Forward between tabs, or a tab link pasted into an already-open page. pushState never fires this, so no loop.
 window.addEventListener("hashchange", () => { if (!openFromHash()) showView("rankings"); });
-if (!openFromHash()) renderRankings();
+if (!openFromHash()) views.rankings();
 
 // A picture that can't load (no signal, a cover host that is down) leaves its blank box, not a
 // broken-image icon. Only where the title is written beside it: those have an empty alt.

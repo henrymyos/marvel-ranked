@@ -66,5 +66,5 @@ test("a copy that runs out of storage leaves the claim for the next visit", () =
 });
 
 test("a storage error while claiming can't stop the app from booting", () => {
-  assert.match(app, /try \{ claimSharedBoard\(store, account\); \} catch/);
+  assert.match(app, /try \{ claimSharedBoard\(disk, account\); \} catch/);
 });

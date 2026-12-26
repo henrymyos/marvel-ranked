@@ -6,8 +6,8 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
 const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
-const shim = app.match(/const store = \(\(\) => \{[\s\S]*?\n\}\)\(\);\n/)[0];
-const load = (ctx) => vm.runInContext(`${shim};globalThis.s = store;`, vm.createContext(ctx)) ?? ctx.s;
+const shim = app.match(/const memoryStore = [\s\S]*?\n\}\)\(\);\n/)[0];
+const load = (ctx) => vm.runInContext(`${shim};globalThis.s = disk;`, vm.createContext(ctx)) ?? ctx.s;
 
 test("blocked storage falls back to memory", () => {
   const ctx = {};

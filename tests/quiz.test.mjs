@@ -37,7 +37,7 @@ test("a quiz link carries the same code as a share link; junk doesn't read", () 
 });
 
 test("the best score is kept per person and only goes up; stored junk is ignored", () => {
-  const q = site();
+  const q = site({ marvelRankedUser: "Pat", marvelRankedSharedClaimed: "Pat" });
   const before = new Map(q.mem);
   q.run(`saveQuizBest("Henry", 6, 10); saveQuizBest("henry", 4, 10); saveQuizBest("Sam", 2, 10)`);
   assert.deepEqual(q.json(`[quizBest("HENRY"), quizBest("Sam"), quizBest("constructor")]`), [{ right: 6, of: 10 }, { right: 2, of: 10 }, null]);
