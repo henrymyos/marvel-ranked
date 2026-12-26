@@ -46,6 +46,18 @@ test("haven't seen it: stays unranked, remembered per name, and never writes the
   }
 });
 
+test("worth watching next: only unseen movies, best IMDb rating first, gone once rated", () => {
+  const s = site(PAT);
+  s.run(`["Thor", "Iron Man", "Eternals", "Black Panther"].forEach((t) => quickAnswer(t, null)); quickAnswer("Avengers: Endgame", 9)`);
+  const next = s.json("watchNext()"), rating = (t) => s.json(`IMDB[${JSON.stringify(t)}].rating`);
+  assert.equal(next[0], "Iron Man");
+  assert.equal(next.length, 3);
+  assert.ok(!next.includes("Eternals") && rating(next[1]) >= rating(next[2]));
+  s.run(`quickAnswer("Iron Man", 7)`);
+  assert.ok(!s.json("watchNext()").includes("Iron Man"));
+  assert.deepEqual(site().json("watchNext()"), [], "nothing before anyone answered");
+});
+
 test("undo gives back a byte-identical board, and another name's never changes", () => {
   const s = site(PAT);
   // A pool that is no longer in release order, an added legacy season and an expected rating.

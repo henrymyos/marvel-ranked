@@ -2670,6 +2670,10 @@ function quickAnswer(title, rating) {
   if (rating != null || demoMode) saveEdits();
 }
 
+// The best-reviewed movies they said they haven't seen; shows have no IMDb rating here.
+const watchNext = (n = 3) => quickPool("movies").filter((t) => loadUnseen().has(t) && IMDB[t])
+  .sort((a, b) => IMDB[b].rating - IMDB[a].rating).slice(0, n);
+
 const settledPairs = new Set(); // asked and applied since the page opened, so "Settle the order" moves on
 
 const posterImg = (title, alt = "") => {
@@ -2768,10 +2772,14 @@ function openQuickRank() {
     const list = byRank(quickList(kind)), pool = quickPool(kind), unseen = loadUnseen();
     const skipped = pool.filter((t) => unseen.has(t)).length;
     const what = (n) => `${n} ${kind === "movies" ? "movie" : "show"}${n === 1 ? "" : "s"}`;
+    const next = kind === "movies" ? watchNext() : [];
     const tied = tiedPair(list.map((i) => i.title), new Map(list.map((i) => [i.title, i.rating])), settledPairs);
     box.innerHTML = `<h3>${!pool.length ? "Everything is ranked" : list.length ? `${what(list.length)} ranked` : "Nothing ranked yet"}</h3>
       ${list.length ? `<ol class="qr-top5" aria-label="Your top ${Math.min(5, list.length)}">${list.slice(0, 5).map((i) =>
         `<li>${posterImg(i.title, i.title)}<b>${i.rank}</b></li>`).join("")}</ol>` : ""}
+      ${next.length ? `<p class="fineprint">Worth watching next, by IMDb rating</p>
+        <ol class="qr-top5 qr-next" aria-label="Worth watching next">${next.map((t) =>
+          `<li>${posterImg(t)}<b>${IMDB[t].rating.toFixed(1)}</b><span>${t}</span></li>`).join("")}</ol>` : ""}
       ${tied ? `<button class="cmpbtn primary" data-settle>Settle the order</button>
         <p class="fineprint">A few "which is better?" matchups between ones you rated the same.</p>` : ""}
       ${list.length ? `<button class="cmpbtn" data-card>Top 10 card</button>` : ""}
