@@ -788,6 +788,10 @@ function guessRow(title) {
 let guessPop = null;
 function closeGuessPop() { guessPop?.remove(); guessPop = null; }
 
+// A redraw replaces the button that was used; its replacement takes the keyboard focus.
+const refocus = (sel, title) => [...document.querySelectorAll(sel)]
+  .find((b) => Object.values(b.dataset).includes(title))?.focus({ preventScroll: true });
+
 function openGuessPop(btn) {
   closeGuessPop();
   const title = btn.dataset.title;
@@ -808,8 +812,15 @@ function openGuessPop(btn) {
     pushGuesses();
     offerUndo(snap);
     closeGuessPop();
+    const find = $("#find")?.value ?? "";
     renderRankings();
+    if (find.trim()) { // still guessing down the list that was searched for
+      $("#find").value = find;
+      findTitles(find);
+    }
+    refocus("button.guess", title);
   });
+  guessPop.dataset.title = title;
   document.body.appendChild(guessPop);
   const b = btn.getBoundingClientRect();
   const x = Math.max(8, Math.min(b.right - guessPop.offsetWidth, window.innerWidth - guessPop.offsetWidth - 8));
@@ -817,12 +828,18 @@ function openGuessPop(btn) {
   if (y + guessPop.offsetHeight > window.innerHeight - 8) y = b.top - guessPop.offsetHeight - 6;
   guessPop.style.left = `${x}px`;
   guessPop.style.top = `${y}px`;
+  guessPop.querySelector(".sel").focus({ preventScroll: true });
 }
 
 document.addEventListener("pointerdown", (e) => {
   if (guessPop && !guessPop.contains(e.target) && !e.target.closest("button.guess")) closeGuessPop();
 });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeGuessPop(); });
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !guessPop) return;
+  const { title } = guessPop.dataset;
+  closeGuessPop();
+  refocus("button.guess", title);
+});
 // Cmd/Ctrl+Z while the Undo button is up; a text field keeps its own undo.
 document.addEventListener("keydown", (e) => {
   if (e.key !== "z" || !(e.metaKey || e.ctrlKey) || e.shiftKey || !undoState || e.target.matches?.("input, textarea")) return;
@@ -1941,6 +1958,7 @@ function addLegacy(title) {
   saveEdits();
   offerUndo(snap);
   renderLegacy();
+  refocus(".legacybtn", title);
 }
 
 function removeLegacy(title) {
@@ -1954,6 +1972,7 @@ function removeLegacy(title) {
   saveEdits();
   offerUndo(snap);
   renderLegacy();
+  refocus(".legacybtn", title);
 }
 
 function renderLegacy() {
@@ -3017,6 +3036,16 @@ function removeFriend(store, name) {
   store.setItem(FRIENDS_KEY, JSON.stringify(all));
 }
 
+// A removed or replaced list can only come back from the friend's old link, so Undo covers it.
+function changeFriend(name, change) {
+  const old = loadFriends(store)[name.toLowerCase()];
+  change();
+  if (old) offerUndo(snapshotState(), () => {
+    saveFriend(store, old);
+    if (currentView === "compare") renderCompare();
+  });
+}
+
 const storeKeys = (store) => Array.from({ length: store.length ?? 0 }, (_, i) => store.key(i));
 
 // Everyone this browser can compare. `mine` is the live board of whoever is
@@ -3171,7 +3200,7 @@ function renderCompare() {
   view.querySelectorAll("[data-kind]").forEach((btn) =>
     btn.addEventListener("click", () => { compareState.kind = btn.dataset.kind; renderCompare(); }));
   view.querySelectorAll("[data-remove]").forEach((btn) => btn.addEventListener("click", () => {
-    removeFriend(store, btn.dataset.remove);
+    changeFriend(btn.dataset.remove, () => removeFriend(store, btn.dataset.remove));
     compareState.msg = `Removed ${btn.dataset.remove}'s snapshot.`;
     renderCompare();
   }));
@@ -3208,7 +3237,7 @@ function renderCompare() {
     if (!VALID_USER.test(name)) return say("Give it a name: letters, numbers, spaces, - and _.");
     if (account && name.toLowerCase() === account.trim().toLowerCase())
       return say("That's your own name. Your board can't be replaced from a link; use another name.");
-    saveFriend(store, { ...got, name });
+    changeFriend(name, () => saveFriend(store, { ...got, name }));
     compareState.pending = null;
     compareState.b = `friend:${name.toLowerCase()}`;
     if (compareState.a === compareState.b) compareState.a = "me";
