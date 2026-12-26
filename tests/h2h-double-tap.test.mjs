@@ -71,3 +71,25 @@ test("a double tap, a held arrow or a held Enter answers one matchup", () => {
   back();
   assert.ok(modal.gone && disarmed);
 });
+
+test("a pool list only gains the entries that were in a matchup", () => {
+  let now = 0, onKey, clicks = {};
+  const el = (sel) => ({ addEventListener: (_, f) => { clicks[sel] = f; }, focus: () => {} });
+  const modal = { innerHTML: "", querySelector: el, querySelectorAll: () => [], contains: () => false, remove: () => {} };
+  const noop = () => {};
+  const ctx = vm.createContext({
+    performance: { now: () => now }, asDialog: noop, onBackPress: () => ({ destroy: noop }),
+    guesses: { list: ["a"] }, currentView: "x", views: { x: noop }, snapshotState: noop, pushGuesses: noop, offerUndo: noop,
+    document: { activeElement: null, body: { appendChild: noop }, createElement: () => modal, addEventListener: (_, f) => { onKey = f; }, removeEventListener: noop },
+  });
+  vm.runInContext(app.slice(app.indexOf("const H2H_SEED_SPREAD"), app.indexOf("// A group legend")), ctx);
+  const keys = [..."abcdefgh"];
+  ctx.openHeadToHead({ storeKey: "list", pool: true, entries: keys.map((key) => ({ key, name: key, sub: "" })), h2hPrompt: "?" }, keys);
+  const [winner, loser] = [...modal.innerHTML.matchAll(/data-key="(.)"/g)].map((m) => m[1]);
+  now = 1000;
+  onKey({ key: "ArrowLeft" });
+  clicks["[data-apply]"]();
+  const got = [...ctx.guesses.list];
+  assert.deepEqual([...got].sort(), [...new Set(["a", winner, loser])].sort());
+  assert.ok(got.indexOf(winner) < got.indexOf(loser));
+});

@@ -75,3 +75,15 @@ function releaseCountdown(d, today) {
   if (days < 60) return `In ${days} days`;
   return `In ${Math.round(days / 30.44)} months`;
 }
+
+// An all-day calendar event for a release with an exact date.
+function releaseIcs({ title, type, date }) {
+  const day = (d) => d.toISOString().slice(0, 10).replaceAll("-", "");
+  const start = new Date(date), next = new Date(+start + 864e5);
+  const name = title.replace(/[\\,;]/g, "\\$&");
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Marvel Ranked//EN", "BEGIN:VEVENT",
+    `UID:${title.replace(/\W+/g, "-").toLowerCase()}@marvel-ranked`, `DTSTAMP:${day(start)}T000000Z`,
+    `DTSTART;VALUE=DATE:${day(start)}`, `DTEND;VALUE=DATE:${day(next)}`,
+    `SUMMARY:${name} (${type === "show" ? "Disney+" : "in theaters"})`, "TRANSP:TRANSPARENT",
+    "END:VEVENT", "END:VCALENDAR", ""].join("\r\n");
+}
