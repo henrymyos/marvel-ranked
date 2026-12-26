@@ -2791,11 +2791,11 @@ function openQuickRank() {
       h2hPrompt: "Which is better?", faced: settledPairs, tied: new Map(list.map((i) => [i.title, i.rating])),
       entries: list.map((i) => ({ key: i.title, name: i.title, sub: phase(i), color: PHASE_COLORS[i.phase] ?? "inherit", img: coverThumb(COVERS[i.title], 250) })),
       apply(order, faced) {
-        const snap = snapshotState();
-        faced.forEach((k) => settledPairs.add(k));
+        const snap = snapshotState(), asked = [...faced].filter((k) => !settledPairs.has(k));
+        asked.forEach((k) => settledPairs.add(k));
         list.splice(0, list.length, ...order.map((t, k) => ({ ...byTitle.get(t), rank: k + 1 })));
         saveEdits();
-        offerUndo(snap, close);
+        offerUndo(snap, () => { asked.forEach((k) => settledPairs.delete(k)); close(); });
         views[currentView]();
         drawEnd("Order saved. Your ratings are the same.");
       },
@@ -2815,6 +2815,7 @@ function openQuickRank() {
       restoreState(last.snap);
       saveUnseen(last.unseen);
       saveEdits();
+      if (!taken.length) views[currentView](); // the example board ended with the first answer, and close() redraws only after one
       ask();
     } else if ("done" in d) taken.length || quickList(kind).length ? finish() : close();
     else if ("again" in d) {
