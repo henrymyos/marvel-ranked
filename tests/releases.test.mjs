@@ -7,8 +7,8 @@ import vm from "node:vm";
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 const ctx = vm.createContext({});
 vm.runInContext(read("data.js") + "\n" + read("releases.js") + "\n" + read("covers.js") +
-  ";globalThis.r = { RELEASES, UPCOMING, COVERS, releasedSince, upcomingReleases, releaseLabel, releaseCountdown };", ctx);
-const { RELEASES, UPCOMING, COVERS, releasedSince, upcomingReleases, releaseLabel, releaseCountdown } = ctx.r;
+  ";globalThis.r = { RELEASES, UPCOMING, COVERS, releasedSince, upcomingReleases, releaseLabel, releaseCountdown, releaseIcs };", ctx);
+const { RELEASES, UPCOMING, COVERS, releasedSince, upcomingReleases, releaseLabel, releaseCountdown, releaseIcs } = ctx.r;
 const plain = (x) => JSON.parse(JSON.stringify(x));
 
 test("every release has a unique title, a type and a valid date or null", () => {
@@ -68,4 +68,10 @@ test("releasedSince: exact dates reached by today, not already in data.js, oldes
   assert.deepEqual(plain(titles([], "2027-01-13")), ["Avengers: Doomsday", "Your Friendly Neighborhood Spider-Man Season 2"]);
   // Hand-moved into data.js: data.js wins. Year/month windows never count.
   assert.deepEqual(plain(titles(["Avengers: Doomsday"], "2027-12-31")), ["Your Friendly Neighborhood Spider-Man Season 2", "Avengers: Secret Wars"]);
+});
+
+test("a calendar event covers the release day only and escapes its title", () => {
+  const ics = releaseIcs({ title: "Cloak, Dagger; Season 3", type: "show", date: "2027-12-31" });
+  assert.match(ics, /DTSTART;VALUE=DATE:20271231\r\nDTEND;VALUE=DATE:20280101\r\n/);
+  assert.ok(ics.includes("SUMMARY:Cloak\\, Dagger\\; Season 3 (Disney+)\r\n"));
 });

@@ -868,7 +868,8 @@ function renderUpcoming() {
           <span class="uptitle">${r.title}</span>
           <span class="uptype ${r.type}">${r.type === "show" ? "Show" : "Movie"}</span>
           <span class="update${r.date ? "" : " tba"}">${releaseLabel(r.date)}</span>
-          <span class="upcount">${count ?? (r.date ? "" : "No date yet")}</span>
+          <span class="upcount">${count ?? (r.date ? "" : "No date yet")}${count && r.date > today
+            ? `<a class="upcal" href="data:text/calendar;charset=utf-8,${encodeURIComponent(releaseIcs(r))}" download="${r.title.replace(/\W+/g, "-").toLowerCase()}.ics" aria-label="Add ${r.title} to your calendar">+ Calendar</a>` : ""}</span>
         </li>`;
       }).join("")}</ol>
       <p class="fineprint">Official Marvel and Disney dates only, checked ${releaseLabel(RELEASES_CHECKED)}.
@@ -2116,6 +2117,9 @@ function openHeadToHead(cfg, order) {
   let streak = new Map(order.map((k) => [k, 0]));
   let faced = new Set(cfg.faced);
   const standing = () => [...rating.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
+  // A pool entry nobody picked or beat stays "Not ranked yet".
+  const placed = new Set(cfg.pool ? [].concat(guesses[cfg.storeKey] ?? []) : order);
+  const ranked = () => standing().filter((k) => placed.has(k) || seen.get(k));
   const pick = (xs) => xs[Math.floor(Math.random() * xs.length)];
   let rounds = 0;
   let pair = null;
@@ -2235,7 +2239,7 @@ function openHeadToHead(cfg, order) {
 
   function answered(winner) {
     rounds++;
-    const place = standing().indexOf(winner) + 1;
+    const place = ranked().indexOf(winner) + 1;
     pair = nextPair();
     draw(`${byKey.get(winner).name} → #${place}`);
   }
@@ -2243,7 +2247,7 @@ function openHeadToHead(cfg, order) {
   function apply() {
     if (cfg.apply) { close(); return cfg.apply(standing(), faced); }
     const snap = snapshotState();
-    guesses[cfg.storeKey] = standing();
+    guesses[cfg.storeKey] = ranked();
     pushGuesses();
     offerUndo(snap);
     close();
