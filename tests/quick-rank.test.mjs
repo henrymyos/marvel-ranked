@@ -86,3 +86,49 @@ test("settle the order: only neighbours with one rating, and the answers sort th
   assert.ok(r.asked.length <= 7, `${r.asked}`);
   assert.equal(s.json(`tiedPair([], new Map(), new Set())`), null);
 });
+
+// The popup itself, on the stub page: tap(dataset) presses one of its buttons, page() counts redraws of the board behind it.
+function openPopup(saved) {
+  const s = site(saved);
+  s.run(`
+    clock = 0; performance = { now: () => (clock += 1000) }; Image = function () {};
+    redraws = 0; views.rankings = () => { redraws++; };
+    const plain = document.createElement;
+    document.createElement = () => {
+      const modal = plain(), box = plain();
+      box.addEventListener = (_, fn) => { tap = (dataset) => fn({ target: { closest: () => ({ dataset }) } }); };
+      modal.querySelector = () => box;
+      return modal;
+    };
+    openQuickRank();
+    tap({ kind: "movies" });`);
+  return s;
+}
+
+test("Back to zero answers over the example board: the page behind shows the empty board that was saved", () => {
+  const s = openPopup();
+  s.run(`tap({ answer: "0" }); tap({ answer: "4" }); tap({ back: "" }); tap({ back: "" })`);
+  assert.deepEqual(JSON.parse(s.mem.get("marvelRankedEdits.v2")).movies, []);
+  assert.equal(s.json("demoMode"), false);
+  s.run(`tap({ close: "" })`);
+  assert.equal(s.json("redraws"), 1, "or the example's rows are still there to drag");
+});
+
+test("undoing Settle the order offers its matchups again, but not ones applied earlier", () => {
+  const s = openPopup(PAT);
+  s.run(`for (let i = 0; i < 4; i++) tap({ answer: "0" });
+    tap({ done: "" });
+    openHeadToHead = (cfg, order) => { // ask one matchup, prefer the lower one, apply
+      const faced = new Set(cfg.faced), pair = tiedPair(order, cfg.tied, faced), i = order.indexOf(pair[0]);
+      faced.add(pairKey(...pair));
+      cfg.apply(order.with(i, pair[1]).with(i + 1, pair[0]), faced);
+    };
+    tap({ settle: "" })`);
+  const board = s.json("movies"), settled = s.json("[...settledPairs]");
+  assert.equal(settled.length, 1);
+  s.run(`tap({ settle: "" })`);
+  assert.equal(s.json("settledPairs.size"), 2);
+  s.run("performUndo()");
+  assert.deepEqual(s.json("movies"), board);
+  assert.deepEqual(s.json("[...settledPairs]"), settled);
+});
