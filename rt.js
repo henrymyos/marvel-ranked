@@ -1,7 +1,7 @@
 // Rotten Tomatoes scores scraped from each movie page's scorecard JSON.
 // critics = Tomatometer %, audience = Popcornmeter %.
 // Regenerate with scripts/fetch-rt.mjs.
-const RT_SNAPSHOT = "2026-12-25";
+const RT_SNAPSHOT = "2026-12-27";
 const RT = {
   "Iron Man": {
     "critics": 94,
@@ -195,7 +195,7 @@ const RT = {
   },
   "Avengers: Doomsday": {
     "critics": 39,
-    "audience": 81,
+    "audience": 80,
     "slug": "avengers_doomsday"
   }
 };

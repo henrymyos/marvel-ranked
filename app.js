@@ -1540,12 +1540,14 @@ function yearList(year) {
 }
 
 const ratedYears = () => [...new Set([...movies, ...shows].map((i) => i.year).filter(Boolean))].sort((a, b) => b - a);
-let yearPick = null; // null = the newest year with something rated
+let yearPick = null; // null = defaultYear()
+// The newest year with a few titles rated: one January show isn't "your year" yet.
+const defaultYear = (years) => years.find((y) => yearList(y).length >= 3) ?? years[0];
 
 function yearPanel() {
   const years = ratedYears();
   if (!years.length) return "";
-  const year = years.includes(yearPick) ? yearPick : years[0];
+  const year = years.includes(yearPick) ? yearPick : defaultYear(years);
   const list = yearList(year);
   return `
     <div class="panel yearpanel">
