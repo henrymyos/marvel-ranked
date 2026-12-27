@@ -46,6 +46,22 @@ test("copy, then paste on an empty account: the whole board comes across", () =>
   assert.equal(to.saves[0].e, from.saves[0].e, "what is saved is the same too");
 });
 
+test("a saved board with a title that no longer exists loses only that title", () => {
+  const c = page();
+  vm.runInContext("globalThis.load = applyPack", c);
+  c.load({
+    movies: [{ t: "Iron Man", r: 8 }, { t: "Renamed Since", r: 9 }, { t: "Thor", r: 6 }, { t: "Thor", r: 2 }, { t: "Iron Man 2", r: 11 }, null],
+    shows: [{ t: "Loki Season 1", r: 9 }, { t: "Gone Season 1", r: 4 }],
+    unwatched: ["Loki Season 1", "Wonder Man", "Wonder Man"],
+  });
+  assert.deepEqual(plain(c.ownBoard().movies), [{ t: "Iron Man", r: 8 }, { t: "Thor", r: 6 }]);
+  assert.deepEqual(plain(c.movies.map((m) => m.rank)), [1, 2]);
+  assert.deepEqual(plain(c.ownBoard().shows), [{ t: "Loki Season 1", r: 9 }]);
+  assert.equal(c.unwatchedShows.filter((t) => t === "Wonder Man").length, 1);
+  assert.ok(!c.unwatchedShows.includes("Loki Season 1"));
+  assert.ok(c.unrankedMovies.some((t) => (t.title ?? t) === "Iron Man 2"));
+});
+
 test("an added but unranked legacy season comes across", () => {
   const to = page(), t = vm.runInContext("LEGACY_SHOWS[3].title", to);
   to.replaceBoard(to.parseBoardText(encode({ v: 1, m: [["Iron Man", 8]], s: [], g: { __legacy: { [t]: null } } })));
