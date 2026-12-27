@@ -41,8 +41,8 @@ test("rated titles have a 0-10 rating, phase, year and a unique release slot", (
   assert.deepEqual(dupes(slots), []);
 });
 
-// app.js applyPack drops a whole list if any title is unknown, a rating is
-// not a 0-10 integer or a title repeats: Henry would land on an empty board.
+// app.js applyPack drops an entry whose title is unknown or repeats, or whose
+// rating is not a 0-10 integer: Henry's board would miss it.
 test("HENRY is a pack the site accepts", () => {
   const showTitles = new Set([...titles(d.SHOWS), ...titles(d.UNWATCHED_SHOWS), ...titles(d.LEGACY_SHOWS)]);
   const okR = (e) => Number.isInteger(e.r) && e.r >= 0 && e.r <= 10;

@@ -160,50 +160,45 @@ const promotedShow = (title) => {
 // Apply a rankings pack ({movies, shows, unwatched} in best-to-worst order)
 // from localStorage or HENRY in data.js. Ranked entries may be any unique
 // subset of the known titles; everything left over returns to the unranked
-// pools. Unknown titles reject that list wholesale (a stale pack from
-// before a rename must not half-apply). Returns whether anything applied.
+// pools. An unknown title, bad rating or repeat costs only that entry: this is
+// the only copy of a board, and dropping the list would let the next edit save
+// over all of it.
 function applyPack(saved) {
-  if (!saved) return false;
-  let applied = false;
+  if (!saved) return;
+  const known = (list, titles) => {
+    const seen = new Set();
+    return list.filter((e) => titles.has(e?.t) && okRating(e.r) && !seen.has(e.t) && seen.add(e.t));
+  };
 
   if (Array.isArray(saved.movies)) {
-    if (new Set(saved.movies.map((e) => e.t)).size === saved.movies.length &&
-        saved.movies.every((e) => MOVIE_META.has(e.t) && Number.isInteger(e.r) && e.r >= 0 && e.r <= 10)) {
-      movies.length = 0;
-      saved.movies.forEach((e, i) => movies.push({ ...MOVIE_META.get(e.t), rating: e.r, rank: i + 1 }));
-      const ranked = new Set(saved.movies.map((e) => e.t));
-      unrankedMovies = byRelease([...MOVIE_META.values()].filter((m) => !ranked.has(m.title)));
-      applied = true;
-    }
+    movies.length = 0;
+    known(saved.movies, MOVIE_META).forEach((e, i) => movies.push({ ...MOVIE_META.get(e.t), rating: e.r, rank: i + 1 }));
+    const ranked = new Set(movies.map((m) => m.title));
+    unrankedMovies = byRelease([...MOVIE_META.values()].filter((m) => !ranked.has(m.title)));
   }
 
   // The saved unwatched list carries movie titles too (the web app keeps one
   // clear-these-ratings list); only real show titles count here.
   if (Array.isArray(saved.shows)) {
     // Packs from the old sheet sync may carry a promoted season without its
-    // rating; fill it from the legacy store before judging the list, or one
-    // promoted season would reject every show ranking with it.
-    const packedShows = saved.shows.map((e) =>
-      e.r == null && Number.isInteger(legacyPromoted[e.t]) ? { ...e, r: legacyPromoted[e.t] } : e);
+    // rating; fill it from the legacy store before judging the list, or it
+    // would lose its place.
+    const packedShows = known(saved.shows.map((e) =>
+      e?.r == null && Number.isInteger(legacyPromoted[e?.t]) ? { ...e, r: legacyPromoted[e.t] } : e), ALL_SHOW_TITLES);
+    const ranked = new Set(packedShows.map((e) => e.t));
     // The old sheet sync listed legacy rows as "unwatched" by position, so
     // the legacy store, not the pack, says which seasons were actually added.
-    const packedUn = (Array.isArray(saved.unwatched) ? saved.unwatched : [])
-      .filter((t) => ALL_SHOW_TITLES.has(t) && (!LEGACY_META.has(t) || t in legacyPromoted));
-    const union = [...packedShows.map((e) => e.t), ...packedUn];
-    if (new Set(union).size === union.length && union.every((t) => ALL_SHOW_TITLES.has(t)) &&
-        packedShows.every((e) => Number.isInteger(e.r) && e.r >= 0 && e.r <= 10)) {
-      shows.length = 0;
-      packedShows.forEach((e, i) => shows.push({ ...promotedShow(e.t), rating: e.r, rank: i + 1 }));
-      const seen = new Set(union);
-      // Same reason: a legacy season sitting in the pool is only in the store.
-      const pooledLegacy = Object.keys(legacyPromoted)
-        .filter((t) => legacyPromoted[t] == null && LEGACY_META.has(t) && !seen.has(t));
-      unwatchedShows = [...pooledLegacy, ...packedUn,
-        ...byRelease([...SHOW_META.values(), ...UNWATCHED_META.values()].filter((s) => !seen.has(s.title)))];
-      applied = true;
-    }
+    const packedUn = [...new Set(Array.isArray(saved.unwatched) ? saved.unwatched : [])]
+      .filter((t) => ALL_SHOW_TITLES.has(t) && !ranked.has(t) && (!LEGACY_META.has(t) || t in legacyPromoted));
+    shows.length = 0;
+    packedShows.forEach((e, i) => shows.push({ ...promotedShow(e.t), rating: e.r, rank: i + 1 }));
+    const seen = new Set([...ranked, ...packedUn]);
+    // Same reason: a legacy season sitting in the pool is only in the store.
+    const pooledLegacy = Object.keys(legacyPromoted)
+      .filter((t) => legacyPromoted[t] == null && LEGACY_META.has(t) && !seen.has(t));
+    unwatchedShows = [...pooledLegacy, ...packedUn,
+      ...byRelease([...SHOW_META.values(), ...UNWATCHED_META.values()].filter((s) => !seen.has(s.title)))];
   }
-  return applied;
 }
 
 // Expected ratings for the Coming Up slate, also browser-local. Titles with
