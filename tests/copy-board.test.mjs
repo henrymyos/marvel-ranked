@@ -11,7 +11,7 @@ const pick = (re) => { const m = app.match(re); assert.ok(m, `app.js no longer h
 const src = [
   /const avg = .*\n/, /const fmt = .*\n/, /const MOVIE_META = .*\n/, /const SHOW_META = .*\n/,
   /const UNWATCHED_META = .*\n/, /const LEGACY_META = [^;]*;\n/, /const ALL_SHOW_TITLES = .*\n/, /const byRelease = [^;]*;\n/,
-  /const VALID_USER = .*\n/, /const LEGACY_STORE = .*\n/, /const promotedShow = [\s\S]*?\n};\n/, /function applyPack[\s\S]*?\n}\n/,
+  /const VALID_USER = .*\n/, /const LEGACY_STORE = .*\n/, /const promotedShow = [\s\S]*?\n};\n/, /const held = [\s\S]*?\n};\n/, /function applyPack[\s\S]*?\n}\n/,
   /const okRating = .*\n/, /function cleanGuesses[\s\S]*?\n}\n/, /const byRank = .*\n/,
   /const nothingToLose[\s\S]*?(?=\/\/ Guesses save on their own)/, /function snapshotState[\s\S]*?\n}\n/,
   /const SPIDERMAN_MOVIES = [^;]*;\n/, /const XMEN_MOVIES = [^;]*;\n/,
@@ -46,7 +46,7 @@ test("copy, then paste on an empty account: the whole board comes across", () =>
   assert.equal(to.saves[0].e, from.saves[0].e, "what is saved is the same too");
 });
 
-test("a saved board with a title that no longer exists loses only that title", () => {
+test("a saved board with an unknown title, bad rating or repeat keeps the rest", () => {
   const c = page();
   vm.runInContext("globalThis.load = applyPack", c);
   c.load({

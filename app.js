@@ -157,12 +157,21 @@ const promotedShow = (title) => {
   return meta ? { ...meta } : { title, type: "show", phase: null, year: null, release: null };
 };
 
+// Ranked entries whose title this copy of the site doesn't know: a new release while the
+// device's date or its offline copy is behind, or a renamed title. Never shown, but written
+// back on every save, so they return once the title is known. at: place in the saved list.
+const held = { movies: [], shows: [] };
+const holdUnknown = (list, titles) => {
+  const seen = new Set();
+  return list.flatMap((e, at) => (typeof e?.t === "string" && okRating(e.r) && !titles.has(e.t) && !seen.has(e.t) && seen.add(e.t)
+    ? [{ t: e.t, r: e.r, at }] : []));
+};
+
 // Apply a rankings pack ({movies, shows, unwatched} in best-to-worst order)
 // from localStorage or HENRY in data.js. Ranked entries may be any unique
 // subset of the known titles; everything left over returns to the unranked
-// pools. An unknown title, bad rating or repeat costs only that entry: this is
-// the only copy of a board, and dropping the list would let the next edit save
-// over all of it.
+// pools. A bad rating or repeat costs only that entry and an unknown title is
+// held (above): this is the only copy of a board, and the next edit saves over it.
 function applyPack(saved) {
   if (!saved) return;
   const known = (list, titles) => {
@@ -171,6 +180,7 @@ function applyPack(saved) {
   };
 
   if (Array.isArray(saved.movies)) {
+    held.movies = holdUnknown(saved.movies, MOVIE_META);
     movies.length = 0;
     known(saved.movies, MOVIE_META).forEach((e, i) => movies.push({ ...MOVIE_META.get(e.t), rating: e.r, rank: i + 1 }));
     const ranked = new Set(movies.map((m) => m.title));
@@ -190,6 +200,7 @@ function applyPack(saved) {
     // the legacy store, not the pack, says which seasons were actually added.
     const packedUn = [...new Set(Array.isArray(saved.unwatched) ? saved.unwatched : [])]
       .filter((t) => ALL_SHOW_TITLES.has(t) && !ranked.has(t) && (!LEGACY_META.has(t) || t in legacyPromoted));
+    held.shows = holdUnknown(saved.shows, ALL_SHOW_TITLES);
     shows.length = 0;
     packedShows.forEach((e, i) => shows.push({ ...promotedShow(e.t), rating: e.r, rank: i + 1 }));
     const seen = new Set([...ranked, ...packedUn]);
@@ -285,7 +296,7 @@ document.addEventListener("click", (e) => {
 
 // Moving to a new phone or browser: a share link may become this browser's own
 // board, but only while no ranking is saved here, so it can never replace one.
-const nothingToLose = () => store.getItem(EDITS_KEY) === null || (!movies.length && !shows.length);
+const nothingToLose = () => store.getItem(EDITS_KEY) === null || ![movies, shows, held.movies, held.shows].some((xs) => xs.length);
 
 function adoptBoard(board) {
   if (!nothingToLose()) return false;
@@ -306,8 +317,20 @@ function replaceBoard(board) {
   offerUndo(before);
 }
 
+// The board as it is saved. Held entries go back to their place, or as near as their rating allows.
+function savedPack() {
+  const pack = (xs, unknown) => {
+    const list = packOf(xs);
+    for (const { t, r, at } of unknown) {
+      const above = list.filter((e) => e.r > r).length, notBelow = list.filter((e) => e.r >= r).length;
+      list.splice(Math.min(Math.max(at, above), notBelow), 0, { t, r });
+    }
+    return list;
+  };
+  return { movies: pack(movies, held.movies), shows: pack(shows, held.shows), unwatched: [...unwatchedShows, ...unrankedMovies] };
+}
+
 function saveEdits() {
-  const pack = (xs) => [...xs].sort((a, b) => a.rank - b.rank).map((i) => ({ t: i.title, r: i.rating }));
   legacyPromoted = Object.fromEntries([
     ...shows.filter((s) => LEGACY_META.has(s.title)).map((s) => [s.title, s.rating]),
     ...unwatchedShows.filter((t) => LEGACY_META.has(t)).map((t) => [t, null]),
@@ -318,9 +341,7 @@ function saveEdits() {
   // copy in step — otherwise a promoted season's rating is only in the pack.
   persist(
     [GUESS_KEY, JSON.stringify(guesses)],
-    [EDITS_KEY, JSON.stringify({
-      movies: pack(movies), shows: pack(shows), unwatched: [...unwatchedShows, ...unrankedMovies],
-    })],
+    [EDITS_KEY, JSON.stringify(savedPack())],
   );
 }
 
@@ -345,13 +366,7 @@ document.body.appendChild(undoBar);
 undoBar.querySelector("button").addEventListener("click", () => performUndo());
 
 function snapshotState() {
-  const pack = (xs) => [...xs].sort((a, b) => a.rank - b.rank).map((i) => ({ t: i.title, r: i.rating }));
-  return {
-    movies: pack(movies),
-    shows: pack(shows),
-    unwatched: [...unwatchedShows, ...unrankedMovies],
-    guesses: JSON.parse(JSON.stringify(guesses)),
-  };
+  return { ...savedPack(), guesses: JSON.parse(JSON.stringify(guesses)) };
 }
 
 function offerUndo(snapshot, then = null) {
@@ -2487,12 +2502,12 @@ function boardDialog(label, html) {
 function clearRankings(kind) {
   const snap = snapshotState();
   if (kind !== "shows") {
-    movies.length = 0;
+    movies.length = held.movies.length = 0;
     unrankedMovies = byRelease([...MOVIE_META.values()]);
   }
   if (kind !== "movies") {
     unwatchedShows = byRelease([...shows.map((s) => s.title), ...unwatchedShows].map(promotedShow));
-    shows.length = 0;
+    shows.length = held.shows.length = 0;
   }
   saveEdits();
   offerUndo(snap);
