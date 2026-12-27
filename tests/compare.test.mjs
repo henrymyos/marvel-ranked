@@ -223,7 +223,7 @@ test("a link becomes your own board only where no ranking is saved", () => {
   const src = app.slice(app.indexOf("const nothingToLose"), app.indexOf("function saveEdits()"));
   const run = (saved, movies) => {
     const did = [];
-    const r = vm.createContext({ store: memStore(saved), EDITS_KEY: "e", movies, shows: [], snapshotState: () => ({ movies, shows: [], unwatched: ["x"], guesses: {} }),
+    const r = vm.createContext({ store: memStore(saved), EDITS_KEY: "e", movies, shows: [], held: { movies: [], shows: [] }, snapshotState: () => ({ movies, shows: [], unwatched: ["x"], guesses: {} }),
       applyPack: (p) => did.push(["apply", p.movies.length]), saveEdits: () => did.push(["save"]), offerUndo: (u) => did.push(["undo", u.movies.length]) });
     return [vm.runInContext(`${src}; adoptBoard({ movies: [{ t: "Iron Man", r: 9 }], shows: [] })`, r), did];
   };
