@@ -12,9 +12,9 @@ vm.runInContext([
   grab(/function mixHex[\s\S]*?\n}\n/),
   grab(/function contrast[\s\S]*?\n}\n/),
   grab(/function ratingColor[\s\S]*?\n}\n/),
-  "globalThis.out = { RATING_COLORS, contrast, ratingColor };",
+  "globalThis.out = { RATING_COLORS, contrast, ratingColor, mixHex };",
 ].join("\n"), ctx);
-const { RATING_COLORS, contrast, ratingColor } = ctx.out;
+const { RATING_COLORS, contrast, ratingColor, mixHex } = ctx.out;
 
 test("contrast matches known WCAG ratios", () => {
   assert.equal(contrast("#ffffff", "#000000"), 21);
@@ -43,4 +43,13 @@ test("poster placeholder initials (.noimg) keep AA contrast on the poster backgr
     const hex = color === "var(--text-muted)" ? muted : color;
     assert.ok(contrast(hex, "#1c1c24") >= 4.5, `${color} on #1c1c24`);
   }
+});
+
+test("the small number on every rating line reads on the page's background", () => {
+  const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  const white = Number(css.match(/\.tierline b \{.*var\(--c\), #fff (\d+)%/)[1]) / 100;
+  RATING_COLORS.forEach(({ bg }, r) => {
+    const seen = contrast(mixHex(bg, "#ffffff", white), "#1a1a19");
+    assert.ok(seen >= 4.5, `${r}: ${seen.toFixed(2)}`);
+  });
 });
