@@ -250,7 +250,7 @@ button.guess::before { content: ""; position: absolute; inset: -10px -12px -10px
   align-items: center; padding: 3px 0 1px;
 }
 .tierrow .tierline { display: flex; align-items: center; gap: 8px; }
-.tierrow .tierline b { font-size: 12px; color: var(--c); }
+.tierrow .tierline b { font-size: 12px; color: color-mix(in srgb, var(--c), #fff 40%); }
 .tierrow .tierline::before, .tierrow .tierline::after {
   content: ""; height: 2px; border-radius: 1px; background: var(--c); opacity: 0.5; flex: 1;
 }
