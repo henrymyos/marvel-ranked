@@ -922,7 +922,7 @@ function renderRankings() {
         <div class="viewopts" id="view-opts" hidden>${viewOptions(prefs)}</div>
         <div class="grid-2">
           <div class="stack">
-            <div class="panel"><h2>Movies ${avgChip(movies)}<button class="avgchip cardbtn" data-card="movies" title="make a shareable top-10 image">top 10 card</button>${movies.length ? `<button class="avgchip cardbtn" data-card="movies-all" title="make a shareable image of the whole ranked list">full list card</button>` : ""}<span class="note">${movies.length} ranked · ${how}</span></h2>
+            <div class="panel"><h2>Movies ${avgChip(movies)}${movies.length ? `<button class="avgchip cardbtn" data-card="movies" title="make a shareable top-10 image">top 10 card</button><button class="avgchip cardbtn" data-card="movies-all" title="make a shareable image of the whole ranked list">full list card</button>` : ""}<span class="note">${movies.length} ranked · ${how}</span></h2>
               <div class="ranklist" data-kind="movies">${rankSeq(movies)}</div>
               <h2 class="subheading">Unranked <span class="note">${unrankedMovies.length} movie${unrankedMovies.length === 1 ? "" : "s"} · drag up to rank</span></h2>
               <div class="unwatchedlist" data-kind="movie-pool">${unrankedMovies.map((t) => poolRow(t)).join("")}</div>
@@ -930,7 +930,7 @@ function renderRankings() {
             ${comingUpPanel(upMovies, "movies")}
           </div>
           <div class="stack">
-            <div class="panel"><h2>Shows ${avgChip(shows)}<button class="avgchip cardbtn" data-card="shows" title="make a shareable top-10 image">top 10 card</button>${shows.length ? `<button class="avgchip cardbtn" data-card="shows-all" title="make a shareable image of the whole ranked list">full list card</button>` : ""}<span class="note">${shows.length} ranked · ${how}</span></h2>
+            <div class="panel"><h2>Shows ${avgChip(shows)}${shows.length ? `<button class="avgchip cardbtn" data-card="shows" title="make a shareable top-10 image">top 10 card</button><button class="avgchip cardbtn" data-card="shows-all" title="make a shareable image of the whole ranked list">full list card</button>` : ""}<span class="note">${shows.length} ranked · ${how}</span></h2>
               <div class="ranklist" data-kind="shows">${rankSeq(shows)}</div>
               <h2 class="subheading">Haven't seen <span class="note">${unwatchedShows.length} show${unwatchedShows.length === 1 ? "" : "s"} · guesses don't count · drag up to rank</span></h2>
               <div class="unwatchedlist" data-kind="show-pool">${unwatchedShows.map((t) => poolRow(t, true)).join("")}</div>
