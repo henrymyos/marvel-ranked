@@ -77,6 +77,15 @@ test("signed out, a share link still shows the list it carries and no other", ()
   assert.deepEqual(Object.fromEntries(s.mem), SAVED);
 });
 
+test("with one board, Compare has no pickers or Movies/Shows switch until someone is added", () => {
+  const s = site();
+  s.run("startTrying()");
+  assert.doesNotMatch(pages(s).compare, /data-side|data-kind/);
+  s.run(`saveFriend(store, { name: "Sam", date: null, movies: [{ t: "Thor", r: 2 }], shows: [] })`);
+  const { compare } = pages(s);
+  assert.match(compare, /data-side="a"[\s\S]*data-side="b"[\s\S]*data-kind="shows"/);
+});
+
 test("no label promises more than a name in this browser", () => {
   const { marvelRankedSharedClaimed, ...unclaimed } = SAVED;
   for (const saved of [SAVED, unclaimed]) {

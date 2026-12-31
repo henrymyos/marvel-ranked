@@ -3173,11 +3173,11 @@ function renderCompare() {
   $("#view").innerHTML = `
     ${!B && signedOut() ? gatePanel() : `<div class="panel cmppanel">
       <h2>Compare <span class="note">two boards side by side</span></h2>
-      <div class="cmppick">${pick("a", compareState.a)}<span class="vs">vs</span>${B ? pick("b", compareState.b) : ""}</div>
+      ${!B ? "" : `<div class="cmppick">${pick("a", compareState.a)}<span class="vs">vs</span>${pick("b", compareState.b)}</div>
       <div class="cmppick">${[A, B].filter((p) => p && p.id !== "me" && quizList(p.board)).map((p) =>
         `<button class="cmpbtn primary" data-quiz="${esc(p.id)}">Quiz: how well do you know ${esc(p.short)}?</button>`).join("")}</div>
       <div class="vsswitch"><span class="seg">${["movies", "shows"].map((k) =>
-        `<button class="segbtn${k === compareState.kind ? " active" : ""}" data-kind="${k}" aria-pressed="${k === compareState.kind}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("")}</span></div>
+        `<button class="segbtn${k === compareState.kind ? " active" : ""}" data-kind="${k}" aria-pressed="${k === compareState.kind}">${k[0].toUpperCase() + k.slice(1)}</button>`).join("")}</span></div>`}
       ${body}
     </div>`}
     <div class="grid-2 section-gap cmpshare">
