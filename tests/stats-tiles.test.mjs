@@ -30,3 +30,7 @@ test("two phases rated: both ends show, and a skipped year isn't called empty of
   assert.match(html, /Best phase[\s\S]*Phase 1[\s\S]*Worst phase[\s\S]*Phase 2/);
   assert.match(html, /2011 — nothing rated/);
 });
+
+test("one film is one film", () => {
+  assert.match(ctx.stats([film("Iron Man", 1, 2008, 8)]), /Movie average[\s\S]*1 film</);
+});

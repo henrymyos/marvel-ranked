@@ -48,7 +48,7 @@ On the Rankings tab the whole box drags (`makeDraggable`): a mouse after a few p
 
 "How well do you know …?" asks ten "which is higher?" questions about a board with 8 or more ranked movies or shows. It opens from Compare or from a link, `#quiz=` plus the same code as a share link. The whole list is in the link, so there is no server and nobody but the player sees the score. The only thing it saves is the best score per person, `marvelRankedQuizBest.v1` (`tests/quiz.test.mjs`).
 
-The Stats tab's "Your year in Marvel" lists one release year's rated movies and shows together, with a shareable card.
+The Stats tab's "Your year in Marvel" lists one release year's rated movies and shows together, with a shareable card. "Did it live up to it?" sets each rating against the expected rating picked before it.
 
 ## Tests
 

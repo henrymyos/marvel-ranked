@@ -1319,10 +1319,11 @@ function openDetail(title) {
     const g = guesses[title];
     const legacy = LEGACY_META.has(title) && !unwatchedShows.includes(title);
     status = `<div class="bigscore unknown">?</div>
-      <div class="rankline">${legacy ? "Legacy TV — not ranked" : "Not ranked yet"}${g != null ? ` · expecting a ${g}` : ""}</div>`;
+      <div class="rankline">${legacy ? "Legacy TV — not ranked" : "Not ranked yet"}${g != null ? ` · expecting ${g}/10` : ""}</div>`;
   }
 
   const facts = [];
+  if (item && okRating(guesses[title])) facts.push(`You expected ${guesses[title]}/10`);
   if (meta.phase != null) facts.push(`Phase ${meta.phase}${meta.year != null ? ` · ${meta.year}` : ""}`);
   if (isMovie && IMDB[title]) facts.push(`IMDb ${IMDB[title].rating} · ${IMDB[title].votes.toLocaleString()} votes`);
   if (isMovie && RT[title]) facts.push(`Tomatometer ${RT[title].critics}% · audience ${RT[title].audience}%`);
@@ -1559,6 +1560,29 @@ function yearPanel() {
     <div class="section-gap"></div>`;
 }
 
+// Titles rated after an expected rating was picked for them, biggest surprise first.
+const EXPECTED = {
+  score: (m) => guesses[m.title],
+  display: (m) => guesses[m.title],
+  rowTip: (m) => `${m.title} — rated ${m.rating}, expected ${guesses[m.title]}`,
+};
+function expectedPanel() {
+  const off = (m) => m.rating - guesses[m.title];
+  const items = [...byRank(movies), ...byRank(shows)].filter((m) => okRating(guesses[m.title]))
+    .sort((a, b) => Math.abs(off(b)) - Math.abs(off(a)));
+  if (!items.length) return "";
+  const gap = avg(items.map(off));
+  return `
+    <div class="panel vspanel">
+      <h2>Did it live up to it? <span class="note">your rating against the one you expected</span></h2>
+      <div class="vsrow vshead"><span class="title"></span><span>Rated</span><span>Guess</span><span>&Delta;</span></div>
+      ${items.map((m) => vsRow(EXPECTED, m)).join("")}
+      <p class="fineprint">${items.length} title${items.length === 1 ? "" : "s"}, ${gap === 0 ? "just what you expected"
+        : `${fmt(Math.abs(gap))} ${gap > 0 ? "better" : "worse"} than you expected`}${items.length === 1 ? "" : " on average"}.</p>
+    </div>
+    <div class="section-gap"></div>`;
+}
+
 function levelControl(kind, levels, label) {
   return `<span class="seg">${levels.map((n) =>
     `<button class="segbtn${streakLevel[kind] === n ? " active" : ""}" data-streak="${kind}" data-level="${n}" aria-pressed="${streakLevel[kind] === n}">${label(n)}</button>`)
@@ -1612,8 +1636,8 @@ function renderStats() {
   const bestPhase = byPhase[0], worstPhase = byPhase.length > 1 && byPhase[byPhase.length - 1];
   const bestYear = byYear[0], worstYear = byYear.length > 1 && byYear[byYear.length - 1];
   const tiles = [
-    movies.length && { label: "Movie average", value: fmt(movieAvg), dotRating: movieAvg, sub: `${movies.length} films` },
-    shows.length && { label: "Show average", value: fmt(showAvg), dotRating: showAvg, sub: `${shows.length} shows` },
+    movies.length && { label: "Movie average", value: fmt(movieAvg), dotRating: movieAvg, sub: `${movies.length} film${movies.length === 1 ? "" : "s"}` },
+    shows.length && { label: "Show average", value: fmt(showAvg), dotRating: showAvg, sub: `${shows.length} show${shows.length === 1 ? "" : "s"}` },
     bestPhase && { label: "Best phase", value: `Phase ${bestPhase.key}`, dotRating: bestPhase.average, sub: `${fmt(bestPhase.average)} average · ${bestPhase.count} film${bestPhase.count === 1 ? "" : "s"}` },
     worstPhase && { label: "Worst phase", value: `Phase ${worstPhase.key}`, dotRating: worstPhase.average, sub: `${fmt(worstPhase.average)} average · ${worstPhase.count} film${worstPhase.count === 1 ? "" : "s"}` },
     bestYear && { label: "Best year", value: bestYear.key, dotRating: bestYear.average, sub: `${fmt(bestYear.average)} average · ${bestYear.count} film${bestYear.count === 1 ? "" : "s"}` },
@@ -1751,6 +1775,7 @@ function renderPhases() {
   $("#view").innerHTML = `
     ${renderStats()}
     ${yearPanel()}
+    ${expectedPanel()}
     ${phaseRanksPanel()}
     <div class="grid-2">
       <div class="panel"><h2>Phase averages <span class="note">movies</span></h2>
