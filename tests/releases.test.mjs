@@ -33,6 +33,12 @@ test("every title out within the next week has a cover in covers.js", () => {
   assert.deepEqual(plain(releasedSince(new Set(), soon).map((r) => r.title).filter((t) => !COVERS[t])), []);
 });
 
+// Without one it is left out of the release-order covers and every phase chart.
+test("every title out within the next two weeks has a phase", () => {
+  const soon = new Date(Date.now() + 14 * 864e5).toISOString().slice(0, 10);
+  assert.deepEqual(plain(releasedSince(new Set(), soon).filter((r) => r.phase == null).map((r) => r.title)), []);
+});
+
 test("upcomingReleases sorts soonest first, windows after exact dates, TBA last, drops past ones", () => {
   const list = plain(upcomingReleases(["Unlisted Thing", "New Show Season 1"], "2027-10-15", (t) => /season\b/i.test(t)));
   const keys = list.map((r) => r.date);

@@ -9,7 +9,7 @@ const RELEASES = [
   // Disney/Marvel date; first trailer (Jul 2026) kept it. Variety, Digital Trends, Jul 2026.
   { title: "Avengers: Doomsday", type: "movie", date: "2026-12-18", phase: 6 },
   // Marvel Television/Animation NYCC panel, Oct 8 2026 (Laughing Place). Moved from fall 2026.
-  { title: "Your Friendly Neighborhood Spider-Man Season 2", type: "show", date: "2027-01-13" },
+  { title: "Your Friendly Neighborhood Spider-Man Season 2", type: "show", date: "2027-01-13", phase: 6 },
   // Filmed, in post; Marvel says 2027 (NYCC Oct 2026). "March 2027" is press guesswork, not official.
   { title: "Daredevil: Born Again Season 3", type: "show", date: "2027" },
   // Brad Winderbaum (Marvel TV/Animation head) to Collider, Aug 2026: "Season 3 is going to come out next year". No exact date yet.
@@ -17,7 +17,7 @@ const RELEASES = [
   // Marvel Animation NYCC Oct 2026: Halloween specials, one a year.
   { title: "Marvel Zombies: The Winter Soldier", type: "show", date: "2027-10" },
   // Disney date (moved from May 7 2027 in 2025); Wikipedia MCU films list, Nov 2026.
-  { title: "Avengers: Secret Wars", type: "movie", date: "2027-12-17" },
+  { title: "Avengers: Secret Wars", type: "movie", date: "2027-12-17", phase: 6 },
   // Disney 2028 slate, D23 Aug 2026 (Variety, Dark Horizons).
   { title: "X-Men", type: "movie", date: "2028-05-05" },
   { title: "Ghost Rider", type: "movie", date: "2028-07-28" },
