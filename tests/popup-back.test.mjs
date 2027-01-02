@@ -11,7 +11,7 @@ const fn = (name) => app.match(new RegExp(`\nfunction ${name}\\([\\s\\S]*?\n}\n`
 for (const [browser, CloseWatcher] of [["Safari", undefined], ["Chrome", class { destroy() { this.gone = true; } }]]) {
   test(`going to another tab closes the popup once (${browser})`, () => {
     const window = new EventTarget();
-    const ctx = vm.createContext({ window, CloseWatcher });
+    const ctx = vm.createContext({ window, CloseWatcher, document: { querySelectorAll: () => [] } });
     vm.runInContext(fn("onBackPress"), ctx);
     let closed = 0;
     const watcher = ctx.onBackPress(() => { closed++; watcher.destroy(); });
@@ -20,6 +20,21 @@ for (const [browser, CloseWatcher] of [["Safari", undefined], ["Chrome", class {
     assert.equal(closed, 1);
   });
 }
+
+test("what is behind a popup is out of reach until it closes, also with two open", () => {
+  const page = {}, below = {}, card = {}, open = [page, below];
+  const ctx = vm.createContext({ window: new EventTarget(), CloseWatcher: undefined, document: { querySelectorAll: () => open } });
+  vm.runInContext(fn("onBackPress"), ctx);
+  const first = ctx.onBackPress(() => {}, below);
+  assert.deepEqual([page.inert, below.inert], [true, undefined]);
+  open.push(card);
+  const second = ctx.onBackPress(() => {}, card);
+  assert.deepEqual([page.inert, below.inert, card.inert], [true, true, undefined]);
+  second.destroy();
+  assert.deepEqual([page.inert, below.inert], [true, false]);
+  first.destroy();
+  assert.equal(page.inert, false);
+});
 
 test("changing the tab closes the expected-rating picker", () => {
   const calls = [];

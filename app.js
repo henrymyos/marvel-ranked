@@ -1084,6 +1084,7 @@ const loadCover = (title, attempt = 0) => new Promise((resolve) => {
   img.onerror = () => attempt < 1
     ? setTimeout(() => loadCover(title, attempt + 1).then(resolve), 1500)
     : resolve(null);
+  if (!attempt) setTimeout(resolve, 8000, null); // a cover that hangs on a weak signal must not hold up the card
   img.src = src + (attempt ? (src.includes("?") ? "&" : "?") + "retry=" + attempt : "");
 });
 
@@ -1242,11 +1243,15 @@ async function buildFullCard(items, subtitle) {
 // A popup belongs to the tab it opened on, so Back / Forward to another tab closes it. On
 // Android, Back closes just the popup and the tab stays (Chrome's CloseWatcher).
 // shortcut: Safari has no CloseWatcher, so an iPhone's back swipe closes the popup and leaves the tab too.
-function onBackPress(close) {
+// Until it closes, keys and screen readers can't reach what is behind it: Space pressed
+// the covered button again and opened a second card. Call destroy() before giving the focus back.
+function onBackPress(close, modal) {
+  const behind = [...document.querySelectorAll(".wrap, .share-modal")].filter((e) => e !== modal && !e.inert);
+  behind.forEach((e) => { e.inert = true; });
   window.addEventListener("hashchange", close);
   const watcher = typeof CloseWatcher === "undefined" ? null : new CloseWatcher();
   if (watcher) watcher.onclose = close;
-  return { destroy() { window.removeEventListener("hashchange", close); watcher?.destroy(); } };
+  return { destroy() { behind.forEach((e) => { e.inert = false; }); window.removeEventListener("hashchange", close); watcher?.destroy(); } };
 }
 
 // Popups announce themselves as modal dialogs to screen readers.
@@ -1260,21 +1265,24 @@ function openShareCard(items, subtitle, filename, limit = 10, full = false) {
   const modal = document.createElement("div");
   modal.className = "share-modal";
   asDialog(modal, subtitle);
+  const closeRow = `<div class="share-actions"><button class="chip" data-close>Close</button></div>`;
   const opener = document.activeElement;
   const close = () => { modal.remove(); watcher.destroy(); document.removeEventListener("keydown", onKey); opener?.focus(); };
-  const watcher = onBackPress(close);
+  const watcher = onBackPress(close, modal);
   const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); close(); } }; // or the browser closes the popup underneath too
   document.addEventListener("keydown", onKey);
-  modal.innerHTML = `<div class="share-box"><p class="fineprint">Building your card…</p></div>`;
+  modal.innerHTML = `<div class="share-box"><p class="fineprint" role="status">Building your card…</p>${closeRow}</div>`;
   document.body.appendChild(modal);
-  modal.addEventListener("click", (e) => { if (e.target === modal) close(); });
+  modal.tabIndex = -1;
+  modal.focus(); // off the button that opened it: not onto Close, or a held Enter would open and close it in turn
+  modal.addEventListener("click", (e) => { if (e.target === modal || e.target.closest("[data-close]")) close(); });
   (full ? buildFullCard(items, subtitle) : buildShareCard(items, subtitle, limit)).then((canvas) => {
     const box = modal.querySelector(".share-box");
     let url;
     try {
       url = canvas.toDataURL("image/png");
     } catch {
-      box.innerHTML = `<p class="fineprint">Couldn't render the card — cover images were blocked.</p>`;
+      box.innerHTML = `<p class="fineprint">Couldn't render the card — cover images were blocked.</p>${closeRow}`;
       return;
     }
     box.innerHTML = `<img src="${url}" alt="${subtitle}">
@@ -1283,7 +1291,6 @@ function openShareCard(items, subtitle, filename, limit = 10, full = false) {
         <button class="chip" data-share>Share</button>
         <button class="chip" data-close>Close</button>
       </div>`;
-    box.querySelector("[data-close]").addEventListener("click", close);
     box.querySelector("[data-close]").focus();
     const shareBtn = box.querySelector("[data-share]");
     if (navigator.canShare) {
@@ -1353,7 +1360,7 @@ function openDetail(title) {
   </div>`;
   document.body.appendChild(modal);
   const close = () => { modal.remove(); watcher.destroy(); document.removeEventListener("keydown", onKey); opener?.focus(); };
-  const watcher = onBackPress(close);
+  const watcher = onBackPress(close, modal);
   const onKey = (e) => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", onKey);
   modal.addEventListener("click", (e) => { if (e.target === modal) close(); });
@@ -2308,7 +2315,7 @@ function openHeadToHead(cfg, order) {
   }
 
   document.addEventListener("keydown", onKey);
-  const watcher = onBackPress(close);
+  const watcher = onBackPress(close, modal);
   pair = nextPair();
   draw();
 }
@@ -2516,7 +2523,7 @@ function boardDialog(label, html) {
   modal.innerHTML = `<div class="share-box pastebox"><h3>${label}</h3>${html}</div>`;
   document.body.appendChild(modal);
   const close = () => { modal.remove(); watcher.destroy(); document.removeEventListener("keydown", onKey); opener?.focus(); };
-  const watcher = onBackPress(close);
+  const watcher = onBackPress(close, modal);
   const onKey = (e) => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", onKey);
   modal.addEventListener("click", (e) => { if (e.target === modal) close(); });
@@ -2810,7 +2817,7 @@ function openQuickRank() {
     if (title && /^[1-5]$/.test(e.key) && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && performance.now() - askedAt >= 300) answer(Number(e.key) - 1);
   }
   document.addEventListener("keydown", onKey);
-  const watcher = onBackPress(close);
+  const watcher = onBackPress(close, modal);
   drawKinds();
 }
 
@@ -2971,7 +2978,7 @@ function openQuiz(who) {
     if (e.repeat && e.key === "Enter") e.preventDefault();
   }
   document.addEventListener("keydown", onKey);
-  const watcher = onBackPress(close);
+  const watcher = onBackPress(close, modal);
   meet(who);
 }
 
